@@ -3,7 +3,7 @@
 	url = https://github.com/mattt/Replay.git
 [submodule "ios-simulator-ui-flow/upstream"]
 	path = first-party/ios-simulator-ui-flow/upstream
-	url = https://github.com/cameroncooke/AXe.git
+	url = https://github.com/kikeenrique/manzanero.git
 [submodule "mise/upstream"]
 	path = first-party/mise/upstream
 	url = https://github.com/jdx/mise.git
@@ -78,3 +78,6 @@
 [submodule "third-party/xzhih__app-icon-skill"]
 	path = third-party/xzhih__app-icon-skill
 	url = https://github.com/xzhih/app-icon-skill.git
+[submodule "third-party/cameroncooke__AXe"]
+	path = third-party/cameroncooke__AXe
+	url = https://github.com/cameroncooke/AXe.git

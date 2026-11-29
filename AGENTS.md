@@ -53,7 +53,7 @@ Each plugin that documents an upstream project pins it under `first-party/<plugi
 | Plugin | Submodule | Upstream |
 |--------|-----------|----------|
 | `replay` | `first-party/replay/upstream` | [`mattt/Replay`](https://github.com/mattt/Replay) |
-| `ios-simulator-ui-flow` | `first-party/ios-simulator-ui-flow/upstream` | [`cameroncooke/AXe`](https://github.com/cameroncooke/AXe) |
+| `ios-simulator-ui-flow` | `first-party/ios-simulator-ui-flow/upstream` | [`kikeenrique/manzanero`](https://github.com/kikeenrique/manzanero) |
 | `mise` | `first-party/mise/upstream` | [`jdx/mise`](https://github.com/jdx/mise) |
 | `cupertino` | `first-party/cupertino/upstream` | [`CupertinoHQ/cupertino`](https://codeberg.org/CupertinoHQ/cupertino) (Codeberg) |
 
