@@ -105,6 +105,8 @@ REPLAY_RECORD_MODE=rewrite swift test --filter YourSuite.fetchUser
 
 Then re-review the diff of the HAR file before committing — it's a good sanity check that the change is intentional.
 
+Since 1.1.2, `rewrite` keeps the existing archive on disk until the first new entry is recorded, then replaces it atomically with a fresh log. If the run records nothing (it fails before any request, or the filter matches no test), the old fixture survives instead of being deleted, and a failed write leaves it intact. Before 1.1.2 the archive was deleted as soon as the test started.
+
 ## CI guarantees
 
 - **Never** export `REPLAY_RECORD_MODE` in CI config. Default (`none`) is correct.

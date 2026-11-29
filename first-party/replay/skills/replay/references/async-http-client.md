@@ -10,7 +10,7 @@
 dependencies: [
     .package(
         url: "https://github.com/mattt/Replay.git",
-        from: "1.1.1",
+        from: "1.1.2",
         traits: ["AsyncHTTPClient"]
     )
 ]
