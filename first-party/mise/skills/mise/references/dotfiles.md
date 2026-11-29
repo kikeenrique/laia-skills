@@ -189,6 +189,15 @@ builtin = "history-watch"
 
 then `mise bootstrap services apply`.
 
+Since 2026.11.15 files changed together are saved in one checkpoint (at most 30 s after the first change), and an unsynced automatic save under five minutes old that changes only the files the newest automatic checkpoint changed replaces it, so a run of edits to one file leaves one checkpoint; explicit `save`, a sync, or a tracking change starts a new one. A directory inside a tracked tree that holds a valid `CACHEDIR.TAG` (e.g. Cargo's `target/`) is never read or saved (track it as its own entry to keep it), and a save that reads 1,000+ files from `node_modules` suggests `mise dot exclude node_modules`. `mise dot track` now writes new entries to `write_targets.dotfiles` (see [config.md](config.md)).
+
+To make each machine visible in commit lists such as GitHub's, set the history commit author name in the machine's global config (2026.11.15); `{hostname}` expands, and fixed text works too. It affects new commits only:
+
+```toml
+[history]
+git_name = "{hostname}"
+```
+
 History operations take a lock; a command that finds it held waits `history.lock_wait` (2026.11.6, default `30s`, max `1h`, `0` fails at once) and then fails with `another history operation is running`. Set it per run where needed, e.g. `MISE_HISTORY_LOCK_WAIT=5m mise dot save`; `mise dot watch` and `mise dot recover` never wait.
 
 Synchronization pushes checkpoints to a Git remote so another machine can restore them with `mise bootstrap --adopt <repo>`. Use a **private** repository: sync sends earlier checkpoints too, so temporary edits become part of the shared history. Configure encryption before first saving files that need it.

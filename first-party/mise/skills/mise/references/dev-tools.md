@@ -40,7 +40,7 @@ aws-cli = { version = "latest", symlink_bins = true }
 
 `install_env` applies during download, install, and that tool's `postinstall`. `mise use --tool-option k=v <tool>` sets an option from the CLI.
 
-Since 2026.10.14 an option the backend does not read is an **install error** (`cargo:eza: option 'asset_pattern' is not used by the cargo backend`), including keys under `platforms`, for cargo, conda, gem, github/gitlab/forgejo, go, http, npm, packslip, pipx, s3, spinel, spm, and ubi. Since 2026.11.14 core tools (`node`, `python`, …) and `dotnet:` warn about an unread option instead (the tool still installs; the option has no effect), and the message suggests a close name (`hint: Did you mean 'asset_pattern'?`). aqua (other keys are recipe vars), asdf, vfox, and plugin backends are not checked; commands that do not install (`mise ls`, the shell hook) never report it. Fix the spelling or remove the key; `mise config explain` helps.
+Since 2026.10.14 an option the backend does not read is an **install error** (`cargo:eza: option 'asset_pattern' is not used by the cargo backend`), including keys under `platforms`, for cargo, conda, gem, github/gitlab/forgejo, go, http, npm, packslip, pipx, s3, spinel, and spm. Since 2026.11.14 core tools (`node`, `python`, …) and `dotnet:` warn about an unread option instead (the tool still installs; the option has no effect), and the message suggests a close name (`hint: Did you mean 'asset_pattern'?`). aqua (other keys are recipe vars), asdf, vfox, and plugin backends are not checked; commands that do not install (`mise ls`, the shell hook) never report it. Fix the spelling or remove the key; `mise config explain` helps.
 
 Per-tool release-age policy overrides the global setting:
 
@@ -90,6 +90,8 @@ Backend preference order:
 3. `github` / `gitlab` — release-based CLIs not in aqua.
 4. Language package backends (`npm`, `pipx`, `cargo`, `go`, `gem`, `spm`, …) for ecosystem tools.
 5. asdf or vfox plugins, only when no backend can model the tool.
+
+**`ubi:` was removed in 2026.11.15** (deprecated since 2026.4.0). A config, lockfile, or command naming a `ubi:` tool fails with an error naming the replacement (`mise ls`/`mise env` skip it with a warning). Migrate `ubi:owner/repo` to `github:owner/repo` (`gitlab:` or `http:` for other hosts), mapping options per the [ubi migration guide](https://mise.jdx.dev/dev-tools/backends/ubi.html), then `mise lock`; delete the old `installs/ubi-owner-repo` directory by hand. For a registry tool (`gh = "2"`) whose `mise.lock` still records `ubi:`, delete those lock entries and run `mise install --force <tool>` (then `mise prune <tool>`), since the old install sits in the same directory.
 
 ```toml
 [tools]
@@ -192,6 +194,9 @@ Other aube-only options:
 
 - `trust_policy_excludes = ["undici@^5"]` — reviewed exceptions to aube's `trustPolicy=no-downgrade`.
 - `allow_low_downloads = true` — admit a package below aube's weekly-download threshold. A tool resolved from `mise.lock` is already exempt.
+- `node = "26"` (2026.11.15) — pins the Node a CLI's executables run on, independent of the project's `node`: mise installs that Node alongside the tool and writes the launchers with its absolute path (`PATH` is untouched, so child processes still see the project's `node`). Each `node` value gets its own install copy; `mise prune` keeps the bound Node while used. It is an error with any other `npm.package_manager`, and locked mode (`--locked`, `locked = true`) refuses it because the Node is not yet in `mise.lock`. Example: `"npm:@earendil-works/pi-coding-agent" = { version = "0.86.1", node = "26" }`.
+
+For private `npm:` Git sources keep credentials in git's credential helper, not the URL: `mise.lock` drops URL credentials, but the install's `package.json`/`aube-lock.yaml` keep them. A project-config tarball or http(s) Git URL on a host other than github.com, gitlab.com, or bitbucket.org needs trust (see [advanced.md](advanced.md)). Since 2026.11.15 tarball-URL versions are the tarball's whole SHA-256, not a prefix.
 
 `minimum_release_age` is forwarded into transitive dependency resolution by the `npm:` and `pipx:` backends; the embedded aube installer honors it natively.
 
@@ -258,7 +263,7 @@ command = "fnox"
 args = ["--profile={{ 'test' if argv[0] == 'test' else 'development' }}", "exec", "--", "rails"]
 ```
 
-The `cargo`, `npm`, and `pipx` backends install without command wrappers on PATH, so a `cargo` wrapper does not intercept `cargo install` for a `cargo:` tool.
+The `cargo`, `npm`, and `pipx` backends install without command wrappers on PATH, so a `cargo` wrapper does not intercept `cargo install` for a `cargo:` tool. Since 2026.11.15 the wrapper directory is the first `PATH` entry under `mise exec`, tasks, and `mise env` (ahead of e.g. `~/.cargo/bin`), so scripts started there get the wrapper too; a wrapper shim left by another project does nothing in a project that does not wrap that command.
 
 ## Upgrade And Prune
 

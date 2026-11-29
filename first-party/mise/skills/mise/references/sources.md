@@ -37,7 +37,8 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Bootstrap Homebrew: https://mise.jdx.dev/bootstrap/packages/brew.html
 - Bootstrap Shell Activation: https://mise.jdx.dev/bootstrap/shell.html
 - Bootstrap macOS Defaults: https://mise.jdx.dev/bootstrap/macos-defaults.html
-- Bootstrap LaunchAgents: https://mise.jdx.dev/bootstrap/launchd.html
+- Bootstrap LaunchAgents and LaunchDaemons: https://mise.jdx.dev/bootstrap/launchd.html
+- Bootstrap Git configuration: https://mise.jdx.dev/bootstrap/git-config.html
 - Bootstrap systemd: https://mise.jdx.dev/bootstrap/systemd.html
 - Bootstrap Services: https://mise.jdx.dev/bootstrap/services.html
 - Bootstrap Files: https://mise.jdx.dev/bootstrap/files.html
