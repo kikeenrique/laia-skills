@@ -75,3 +75,6 @@
 [submodule "third-party/kikeenrique__xcode-skills"]
 	path = third-party/kikeenrique__xcode-skills
 	url = https://github.com/kikeenrique/xcode-skills.git
+[submodule "third-party/xzhih__app-icon-skill"]
+	path = third-party/xzhih__app-icon-skill
+	url = https://github.com/xzhih/app-icon-skill.git

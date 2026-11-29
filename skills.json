@@ -9,6 +9,8 @@
     "android-ci-cd-release-playstore": { "source": "third-party/krutikJain__android-agent-skills", "path": "skills/android-ci-cd-release-playstore" },
     "android-clean-architecture": { "source": "third-party/affaan-m__ECC", "path": "skills/android-clean-architecture" },
     "android-gradle-build-logic": { "source": "third-party/krutikJain__android-agent-skills", "path": "skills/android-gradle-build-logic" },
+    "app-icon-gen": { "source": "third-party/xzhih__app-icon-skill" },
+    "app-icon-template-creator": { "source": "third-party/xzhih__app-icon-skill" },
     "app-intents-specialist": { "source": "third-party/kikeenrique__xcode-skills" },
     "app-intents-whats-new-27": { "source": "third-party/kikeenrique__xcode-skills" },
     "app-resizability": { "source": "third-party/kikeenrique__xcode-skills" },
