@@ -220,6 +220,8 @@ manzanero wait --label "Settings" --until visible --timeout 5 --simulator "$UDID
 
 `wait --until` also takes `gone`, `enabled`, `disabled`, `focused`, `present`, and `value` (with `--value <text>`).
 
+For a switch or a SwiftUI `Toggle`, read its value in a fresh tree after the press rather than assuming it flipped: pressing the row that holds it is not known to toggle it.
+
 When a selector is refused, read the message: it says why (not visible, another element answers at its centre, several matches, no match). Don't fall back to a tap at the element's frame without understanding the refusal, since it often means the element is covered. For an element accessibility reports hidden or covered that is really drawn in front, `press --tap-if-hidden` taps the frame's centre and skips the visibility and hit checks, so the tap goes to whatever is really there.
 
 Fall back to points only after a fresh look:
@@ -286,7 +288,7 @@ manzanero button home --simulator "$UDID"
 
 Prefer `fill` for a field: it finds the element, replaces its whole value, and reads it back. `fill --keys` presses the field, selects all, and types instead, for apps that react only to typed keys. `type` sends keys at whatever has the focus, in the layout `--layout` names (`us` by default, or `$MANZANERO_KEYBOARD_LAYOUT`; `manzanero keyboard-layouts` lists them), so press the field first. Put `--` before text that begins with `-`. `key` names keys by their place on a US keyboard (`return`, `escape`, `tab`, `a`…`z`, `f1`…`f12`, …), not characters: for text, use `type` or `fill`.
 
-Credentials: type only test-account credentials the user gave you for this purpose, never real ones. manzanero takes text only as a command-line argument, with no file or stdin input, so the text lands in the process list, shell history, and the transcript, and a receipt that reads the value back can show it too.
+Credentials: type only test-account credentials the user gave you for this purpose, never real ones. manzanero `v0.2.0` takes text only as a command-line argument, with no file or stdin input, so the text lands in the process list, shell history, and the transcript. For a secure text field the read-back is masked: `fill` and `set-value` compare only the length (`readBack: masked`, `maskedLengthMatches`) and never print the value.
 
 ## 7. Batch Multi-Step Flows
 
