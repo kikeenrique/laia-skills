@@ -12,11 +12,14 @@ public enum InstallStatus: Sendable, Equatable {
     case modified([String])
     /// Installed from uncommitted first-party edits.
     case workingTree
+    /// Disabled in skills.json and not installed by laiaskills.
+    case disabled
     case error(String)
 
     public var label: String {
         switch self {
         case .notInstalled: return "not installed"
+        case .disabled: return "disabled"
         case .foreign: return "installed by another tool"
         case .upToDate: return "up to date"
         case .notSynced: return "not synced"
@@ -68,6 +71,8 @@ public struct Installer {
 
     public func status(of skill: ResolvedSkill) -> InstallStatus {
         let folder = hub.appendingPathComponent(skill.name)
+        // A disabled skill reports its real status only while laiaskills' copy is still there to remove.
+        if skill.entry.isDisabled, state.skills[skill.name] == nil { return .disabled }
         guard FileManager.default.fileExists(atPath: folder.path) else { return .notInstalled }
         guard let record = state.skills[skill.name] else { return .foreign }
         if let changed = editedFiles(folder: folder, record: record), !changed.isEmpty { return .modified(changed) }
@@ -94,11 +99,16 @@ public struct Installer {
 
     // MARK: Plan
 
-    /// What `sync` would do: every skill in skills.json, plus removal of recorded skills no longer listed.
+    /// What `sync` would do: every enabled skill in skills.json, plus removal of recorded skills that are
+    /// disabled or no longer listed. Disabled skills laiaskills never installed get no step.
     public func plan(_ skills: [ResolvedSkill], force: Bool) -> [SyncStep] {
-        var steps = skills.map { skill -> SyncStep in
+        var steps = skills.compactMap { skill -> SyncStep? in
+            if skill.entry.isDisabled {
+                return state.skills[skill.name] == nil ? nil : SyncStep(name: skill.name, action: .remove)
+            }
             let action: SyncAction
             switch status(of: skill) {
+            case .disabled: return nil
             case .notInstalled: action = .install
             case .foreign: action = .replaceForeign
             case .notSynced, .workingTree: action = .reinstall
@@ -120,6 +130,9 @@ public struct Installer {
     /// Exports the skill at its pin (or copies its working tree) into the hub, atomically, and links mirrors.
     @discardableResult
     public mutating func install(_ skill: ResolvedSkill, workingTree: Bool = false) throws -> InstallState.Record {
+        if skill.entry.isDisabled {
+            throw PinError.unresolved(skill.name, "disabled in skills.json; remove `\"disabled\": true` to install it")
+        }
         try FileManager.default.createDirectory(at: hub, withIntermediateDirectories: true)
         let staging = hub.appendingPathComponent(".laiaskills-staging-\(skill.name)-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: staging) }

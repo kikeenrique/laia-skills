@@ -431,7 +431,8 @@ def validate_laiaskills_configs(skill_dirs)
           error("#{rel}: `#{name}` needs a string `source`")
           next
         end
-        unexpected_keys("#{rel} `#{name}`", entry, %w[source path skipMirrors])
+        unexpected_keys("#{rel} `#{name}`", entry, %w[source path skipMirrors disabled])
+        error("#{rel}: `#{name}` disabled must be true (leave it out to enable)") if entry.key?("disabled") && entry["disabled"] != true
         source = entry["source"]
         if !source.match?(SOURCE_RE)
           error("#{rel}: `#{name}` has invalid source `#{source}`")

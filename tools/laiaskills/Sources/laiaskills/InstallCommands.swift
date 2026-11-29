@@ -8,7 +8,8 @@ struct SyncCommand: ParsableCommand {
         abstract: "Make every installed copy match its pin; run after git pull.",
         discussion: """
         Installs missing skills, re-copies skills whose pin moved, replaces copies installed by other tools \
-        (backups kept), and removes skills no longer in skills.json. Copies edited in place are skipped \
+        (backups kept), and removes skills no longer in skills.json or marked `"disabled": true` there. \
+        Copies edited in place are skipped \
         unless --force. Also repairs mirror links, including removing them from mirrors a skill skips \
         (`skipMirrors` in skills.json).
         """
@@ -134,6 +135,9 @@ struct InstallCommand: ParsableCommand {
         var installer = Installer(repo: context.repo, environment: context.environment)
         let targets = try select(skills, from: context.skills)
         let ui = NooraUI()
+        if let disabled = targets.first(where: { $0.entry.isDisabled }) {
+            throw CommandError("`\(disabled.name)` is disabled in skills.json; remove `\"disabled\": true` to install it")
+        }
 
         let overwritten = targets.filter {
             switch installer.status(of: $0) {

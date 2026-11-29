@@ -29,7 +29,8 @@ public enum Doctor {
         func add(_ severity: Finding.Severity, _ check: String, _ message: String) {
             findings.append(Finding(severity: severity, check: check, message: message))
         }
-        let managedNames = Set(repo.manifest.skills.keys)
+        // Disabled skills stay in skills.json but are installed nowhere, so the install checks skip them.
+        let managedNames = Set(repo.manifest.skills.filter { !$0.value.isDisabled }.keys)
 
         // skills.json entries that don't resolve to exactly one skill, or skip a mirror that doesn't exist.
         for skill in skills {

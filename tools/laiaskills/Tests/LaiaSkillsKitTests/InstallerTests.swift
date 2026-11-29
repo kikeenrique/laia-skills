@@ -177,6 +177,45 @@ import LaiaSkillsTestSupport
         #expect(installer.plan([beta], force: false).first?.action == .keep)
     }
 
+    @Test func disabledSkillsAreUninstalledAndNeverInstalled() throws {
+        let setup = try SkillsRepoFixture()
+        var (installer, skills) = try setup.installer()
+        try installer.install(try #require(skills["alpha"]))
+
+        // Disabling alpha keeps it in skills.json; sync removes laiaskills' copy and its links.
+        try setup.fixture.write("repo/skills.json", """
+        {"skills": {"alpha": {"source": "first-party", "disabled": true}, "beta": {"source": "third-party/o__beta"}}}
+        """)
+        (installer, skills) = try setup.installer()
+        let alpha = try #require(skills["alpha"])
+        let beta = try #require(skills["beta"])
+        #expect(installer.plan([alpha, beta], force: false).map(\.action) == [.remove, .install])
+        try installer.uninstall("alpha")
+        #expect(!setup.fixture.exists("home/.agents/skills/alpha"))
+        #expect(!setup.fixture.exists("home/.claude/skills/alpha"))
+
+        // Once gone it gets no step, reports as disabled, and install refuses it.
+        #expect(installer.plan([alpha], force: false).isEmpty)
+        #expect(installer.status(of: alpha) == .disabled)
+        #expect(throws: PinError.self) { try installer.install(alpha) }
+
+        // Another tool's copy of a disabled skill is left alone.
+        try setup.fixture.skill("home/.agents/skills/alpha", name: "alpha")
+        #expect(installer.plan([alpha], force: false).isEmpty)
+    }
+
+    @Test func manifestWritesDisabled() throws {
+        let fixture = try Fixture()
+        let manifest = SkillsManifest(skills: ["a": SkillEntry(source: "first-party", disabled: true),
+                                               "b": SkillEntry(source: "first-party", disabled: false)])
+        try manifest.write(to: fixture.url("skills.json"))
+        let text = try fixture.read("skills.json")
+        #expect(text.contains(#""a": { "source": "first-party", "disabled": true }"#))
+        #expect(text.contains(#""b": { "source": "first-party" }"#))
+        let decoded = try JSONDecoder().decode(SkillsManifest.self, from: Data(contentsOf: fixture.url("skills.json")))
+        #expect(decoded.skills["a"]?.isDisabled == true)
+    }
+
     @Test func manifestWritesSkipMirrors() throws {
         let fixture = try Fixture()
         let manifest = SkillsManifest(skills: ["a": SkillEntry(source: "first-party", skipMirrors: ["claude"])])

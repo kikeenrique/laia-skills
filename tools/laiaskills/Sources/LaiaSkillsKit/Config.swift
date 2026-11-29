@@ -27,6 +27,7 @@ extension SkillsManifest {
             if let skip = entry.skipMirrors {
                 fields.append("\"skipMirrors\": [\(skip.map(quoted).joined(separator: ", "))]")
             }
+            if entry.isDisabled { fields.append("\"disabled\": true") }
             return "    \(quoted(name)): { \(fields.joined(separator: ", ")) }"
         }
         let plugins = claudePlugins.map { "  \"claudePlugins\": [\($0.map(quoted).joined(separator: ", "))],\n" } ?? ""
@@ -51,14 +52,22 @@ public struct SkillEntry: Codable, Sendable, Equatable {
     /// Mirrors (keys of `mirrors` in agents.json) that get no link, e.g. `["claude"]` for a skill Claude
     /// already gets another way. The hub copy is installed as usual.
     public var skipMirrors: [String]?
+    /// Kept in skills.json (pinned, checked, upgraded) but installed nowhere: `sync` removes the hub copy
+    /// and its mirror links, and `install` refuses it. Nil or false: installed as usual.
+    public var disabled: Bool?
 
-    public init(source: String, path: String? = nil, skipMirrors: [String]? = nil) {
+    public init(source: String, path: String? = nil, skipMirrors: [String]? = nil, disabled: Bool? = nil) {
         self.source = source
         self.path = path
         self.skipMirrors = skipMirrors
+        self.disabled = disabled
     }
 
     public static let firstParty = "first-party"
+
+    public var isDisabled: Bool {
+        disabled == true
+    }
 
     public func skips(mirror: String) -> Bool {
         skipMirrors?.contains(mirror) == true

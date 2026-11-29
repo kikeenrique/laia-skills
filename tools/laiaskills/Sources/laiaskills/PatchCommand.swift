@@ -42,8 +42,8 @@ struct PatchCommand: ParsableCommand {
                                                 to: pin.map { $0.tag ?? String($0.commit.prefix(7)) },
                                                 patch: path, reason: reason),
                                   repo: context.repo.root)
-        // Reinstall from the pin plus every patch; the edited copy goes to backups.
-        try installer.install(resolved)
+        // Reinstall from the pin plus every patch; the edited copy goes to backups. Disabled skills stay uninstalled.
+        if !resolved.entry.isDisabled { try installer.install(resolved) }
 
         if options.json { return try printJSON(["skill": skill, "patch": path]) }
         NooraUI().success("Saved \(path) and reinstalled \(skill) with it. Staged; commit with `laiaskills commit`.")

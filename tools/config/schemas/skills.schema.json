@@ -43,6 +43,10 @@
           "items": { "type": "string", "pattern": "^[a-z0-9-]+$" },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "disabled": {
+          "const": true,
+          "description": "Keep the skill in skills.json (pinned, checked, upgraded) but install it nowhere: `laiaskills sync` removes the hub copy and its mirror links. Leave the key out to install it."
         }
       }
     }

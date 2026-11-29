@@ -73,7 +73,7 @@ struct UpgradeCommand: ParsableCommand {
                     problems += review.conflicts.map { "\(skill.name): patch no longer applies — \($0)" }
                     continue
                 }
-                try installer.install(skill)
+                if !skill.entry.isDisabled { try installer.install(skill) }
             }
 
             var recheck: PendingChange.Recheck?
