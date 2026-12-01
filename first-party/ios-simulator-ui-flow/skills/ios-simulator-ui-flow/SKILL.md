@@ -228,7 +228,7 @@ manzanero press --id "settings_button" --simulator "$UDID"
 manzanero wait --label "Settings" --until visible --timeout 5 --simulator "$UDID"
 ```
 
-`wait --until` also takes `gone`, `enabled`, `disabled`, `focused`, `present`, and `value` (with `--value <text>`).
+`wait --until` also takes `gone`, `enabled`, `disabled`, `focused`, `present`, and `value` (with `--value <text>`). `visible` (the default) and `value` need the element to be visible, and accessibility reports some on-screen content as not visible (a readout in a table row, for instance). Such a wait times out with `"reason": "not-visible"` in its `timeoutDetail` even though the value is right. For that content, wait `--until present` and read the value from a fresh tree.
 
 Switches: `press` on a SwiftUI `Toggle` flips it. A UIKit `UISwitch` pressed by its own identifier is refused, because the hit test at its centre answers the table row; press the row instead, which flips it. Either way, read the switch's value in a fresh tree afterwards.
 
@@ -264,7 +264,7 @@ manzanero slider --label "Volume" 40 --tolerance 5 --simulator "$UDID"
 
 ### Swipes, Drags, Scrolling, And Gestures
 
-Swipe or drag from an element: the contact starts at its centre and moves `--toward` up, down, left, or right by `--travel`, a share of the screen's height or width (default 0.25), stopping at the edge:
+Swipe or drag from an element: the contact starts at its centre and moves `--toward` up, down, left, or right by `--travel`, a share of the screen's height or width (default 0.25), stopping at the edge. Because it starts at the centre, it does not grab something elsewhere in the element, such as a slider's thumb (use `slider` for those):
 
 ```bash
 manzanero swipe --id "inbox_row_3" --toward left --travel 0.4 --simulator "$UDID"   # reveal row actions
