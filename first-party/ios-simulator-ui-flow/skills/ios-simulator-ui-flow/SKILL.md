@@ -5,7 +5,7 @@ description: "Autonomous iOS Simulator UI verification flow for iOS apps. Use wh
 
 # iOS Simulator UI Verification Flow
 
-Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified against manzanero `v0.3.0` and keeps the workflow command-oriented: use project-native build commands, `xcrun simctl` for lifecycle and logs, and manzanero for accessibility-tree inspection, input, screenshots, and video.
+Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified against manzanero `v0.4.0` and keeps the workflow command-oriented: use project-native build commands, `xcrun simctl` for lifecycle and logs, and manzanero for accessibility-tree inspection, input, screenshots, and video.
 
 ## Principles
 
@@ -20,7 +20,7 @@ Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified
 ## Prerequisites
 
 - An Apple silicon Mac with macOS 26.6 or later and Xcode 27 or later selected, with the target iOS Simulator runtime installed. manzanero has no Intel build and does not support Xcode 26.
-- manzanero `v0.3.0` or newer in `PATH`: `brew install kikeenrique/tap/manzanero` (`brew upgrade kikeenrique/tap/manzanero` if `manzanero tree --help` lists no `--compact`). `manzanero doctor` checks the Xcode and macOS minimums.
+- manzanero `v0.4.0` or newer in `PATH`: `brew install kikeenrique/tap/manzanero` (`brew upgrade kikeenrique/tap/manzanero` if `manzanero swipe --help` lists no `--from-edge`). `manzanero doctor` checks the Xcode and macOS minimums.
 - `xcsift` for Swift and Xcode build output.
 - A generated Xcode project or workspace. For Tuist projects, run `tuist generate --no-open` before building.
 - A project-local artifact directory such as `tmp/` for screenshots, trees, logs, and video. Create it with `mkdir -p tmp` when needed.
@@ -228,7 +228,7 @@ manzanero press --id "settings_button" --simulator "$UDID"
 manzanero wait --label "Settings" --until visible --timeout 5 --simulator "$UDID"
 ```
 
-`wait --until` also takes `gone`, `enabled`, `disabled`, `focused`, `present`, and `value` (with `--value <text>`). `visible` (the default) and `value` need the element to be visible, and accessibility reports some on-screen content as not visible (a readout in a table row, for instance). Such a wait times out with `"reason": "not-visible"` in its `timeoutDetail` even though the value is right. For that content, wait `--until present` and read the value from a fresh tree.
+`wait --until` also takes `gone`, `enabled`, `disabled`, `focused`, `present`, and `value` (with `--value <text>`). `visible` (the default) and `value` need the element to be visible, and accessibility reports some on-screen content as not visible (a readout in a table row, for instance). Such a wait times out with `"reason": "not-visible"` in its `timeoutDetail` even though the value is right; the timeout says whether the value already matches. For that content, wait `--until present` and read the value from a fresh tree.
 
 Switches: `press` on a SwiftUI `Toggle` flips it. A UIKit `UISwitch` pressed by its own identifier is refused, because the hit test at its centre answers the table row; press the row instead, which flips it. Either way, read the switch's value in a fresh tree afterwards.
 
@@ -241,6 +241,10 @@ manzanero long-press --id "photo_cell" 1.2 --simulator "$UDID"            # hold
 manzanero double-tap --id "map_view" --simulator "$UDID"
 manzanero multi-tap --id "canvas" --contacts 2 --simulator "$UDID"         # 2...5 contacts
 ```
+
+To go back (a pushed screen, a sheet that can be dismissed, a popover), `manzanero back --simulator "$UDID"` sends the accessibility escape action to what is on top, with no coordinates and no button label in any language. It fails when nothing takes it (a root screen), and refuses with an alert in front, whose buttons are pressed by label. Its `screenChanged` (`status` `went-back` or `accepted-no-change`) says whether the tree changed. A screen still arriving does not take it: after a press that opens a screen, `wait` for an element of the new screen before `back`.
+
+On an iPad simulator with an app in a window, `manzanero window zoom` makes it full screen by the window's own controls (`minimize`, `close`, `left`/`right`/`top`/`bottom` tiles, `fill`, `halves`, `thirds`, `quarters`, and `slide-over` are the others); read a fresh tree afterwards to see where the windows went.
 
 Fall back to points only after a fresh look and a `hit` check:
 
@@ -276,8 +280,15 @@ Point input uses normalized coordinates:
 ```bash
 manzanero swipe 0.5 0.8 0.5 0.3 0.5 --simulator "$UDID"     # x1 y1 x2 y2 [seconds]
 manzanero drag 0.25 0.5 0.75 0.5 0.4 --simulator "$UDID"    # same as swipe
-manzanero swipe 0.0 0.5 0.6 0.5 --simulator "$UDID"         # from the left edge (back)
+manzanero swipe 0.0 0.5 0.6 0.5 --simulator "$UDID"         # from the left edge (the app's own back)
 manzanero pinch 0.5 0.5 0.2 0.6 0.5 --simulator "$UDID"     # centre x y, start span, end span, seconds
+```
+
+A swipe up from the bottom edge reaches the app under it, not the system, unless the touch says it starts at the edge. `--from-edge top|bottom|left|right` on `swipe`, `drag`, or a one-contact `gesture` does that; the start must lie on that edge (within 0.02) or the command is refused with nothing sent, and an edge step inside a batch `hold` is refused. It leaves the app, so look again afterwards:
+
+```bash
+manzanero swipe 0.5 1 0.5 0.5 0.25 --from-edge bottom --simulator "$UDID"   # Home
+manzanero drag 0.5 1 0.5 0.6 2 --from-edge bottom --simulator "$UDID"       # slow: the app switcher
 ```
 
 Bring a row into view by selector instead of guessing swipe counts:
@@ -342,7 +353,7 @@ Rules:
 
 - Put `--simulator` on `batch`, not inside steps.
 - At most 30 steps. Every step is checked before any runs, so a malformed step sends nothing.
-- Any command that addresses the device can be a step, including `tree`, `screenshot`, `slider`, `wait`, `launch`, and the gestures by element; `batch`, `handoff`, and an open-ended `record` cannot.
+- Any command that addresses the device can be a step, including `tree`, `screenshot`, `slider`, `wait`, `launch`, `back`, and the gestures by element; `batch`, `handoff`, and an open-ended `record` cannot.
 - There is no `sleep` step: use `wait` for the condition that should hold.
 - The batch stops at the first step that fails or exits non-zero (a `wait` that times out), reports what ran and what did not, and exits 1. Earlier steps are not undone and nothing is repeated, so a batch cannot silently repeat an action.
 - Keep a look and the action it justifies in one batch (`["tree"]` then the press it decides), so the screen cannot change between them.
@@ -397,7 +408,7 @@ For existing apps, grow accessibility coverage as part of the verification work.
 
 Before reporting success:
 
-- The manzanero version used for guidance is known. Current target: `v0.3.0`.
+- The manzanero version used for guidance is known. Current target: `v0.4.0`.
 - Every manzanero command names the simulator, with `--simulator "$UDID"` or `MANZANERO_SIMULATOR`.
 - Selector commands and gestures by element were preferred over coordinates; any coordinate was normalized and checked with `hit`.
 - No password or other secret appeared in a command line; secrets went through `--text-file`.
