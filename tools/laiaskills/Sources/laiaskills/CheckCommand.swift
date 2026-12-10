@@ -8,7 +8,8 @@ struct CheckCommand: ParsableCommand {
         abstract: "Fetch every pinned source and report newer releases or commits.",
         discussion: """
         Covers third-party skill sources and the upstream/ pins of first-party plugins. Sources pinned to a \
-        release tag are compared with the newest release; untagged ones with their tracked branch.
+        release tag are compared with the newest release; untagged ones with their tracked branch. Also \
+        lists installed Xcodes whose skills a snapshot mirror (a source with a `snapshot.json`) lacks.
         """
     )
 
@@ -39,10 +40,11 @@ struct CheckCommand: ParsableCommand {
         let patchNotes = patchOutlook(statuses, context: context, scratch: installer.hub)
         let renames = offline ? [] : RenameDetector.check(context.submodules)
         let pluginUpdates = ClaudePlugins.updates(environment: context.environment)
+        let xcodeGaps = XcodeSnapshots.gaps(of: context.submodules, repo: context.repo.root, environment: context.environment)
 
         if options.json {
             try printJSON(Report(sources: statuses, installs: drifted, patches: patchNotes, renames: renames,
-                                 claudePluginUpdates: pluginUpdates))
+                                 claudePluginUpdates: pluginUpdates, xcodeSnapshots: xcodeGaps))
         } else {
             let ui = NooraUI()
             ui.table(
@@ -76,9 +78,19 @@ struct CheckCommand: ParsableCommand {
                          rows: pluginUpdates.map { [$0.plugin, $0.installed, $0.available] })
                 ui.info("Update with `/plugin update <plugin>` in Claude Code (refresh with `/plugin marketplace update` first).")
             }
+            if !xcodeGaps.isEmpty {
+                ui.table(headers: ["Xcode without a skills snapshot", "Build", "Mirror", "Newest snapshot"],
+                         rows: xcodeGaps.map { [
+                             "\($0.xcode.version)\($0.xcode.isBeta ? " beta" : "") (\($0.xcode.app))",
+                             $0.xcode.build, $0.source, $0.newestSnapshot ?? "—",
+                         ] })
+                ui.info("Snapshot each with `DEVELOPER_DIR=<app>/Contents/Developer mise run xcode-skills:snapshot` "
+                    + "(add `-- --release` for a final release), oldest first. The mirror must be pushed before its pin moves.")
+            }
         }
 
-        if exitCode, statuses.contains(where: { $0.state == .outdated }) || !drifted.isEmpty || !renames.isEmpty {
+        if exitCode, statuses.contains(where: { $0.state == .outdated }) || !drifted.isEmpty || !renames.isEmpty
+            || !xcodeGaps.isEmpty {
             throw ExitCode(1)
         }
     }
@@ -101,6 +113,7 @@ struct CheckCommand: ParsableCommand {
         let patches: [PatchNote]
         let renames: [Rename]
         let claudePluginUpdates: [ClaudePluginUpdate]
+        let xcodeSnapshots: [XcodeSnapshotGap]
     }
 
     /// How each patch of a skill from an outdated source would fare on the newest version, when that
