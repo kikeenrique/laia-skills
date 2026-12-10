@@ -98,7 +98,7 @@ Backend preference order:
 "packslip:github.com/jdx/hk" = "latest"
 ```
 
-`packslip:` takes a host and path without `https://`; GitHub may be abbreviated (`packslip:jdx/hk`). Releases can carry version-matched completions, man pages, and agent skills (`mise skills sync`, or `skills.auto_sync = true`, links them into the project; since 2026.11.0 an unset `skills.dir` uses an existing `.agents/skills`, else an existing `.claude/skills`, else creates `.agents/skills` with `.claude/skills` symlinked to it — the same rule under `~` for `--global`, and with auto-sync `mise use -g` links global tools' skills there). mise remembers accepted signers; inspect with `mise packslip pins` and reset one with `mise packslip forget <project>` only after confirming the publisher announced the change.
+`packslip:` takes a host and path without `https://`; GitHub may be abbreviated (`packslip:jdx/hk`). Releases can carry version-matched completions, man pages, and agent skills (`mise skills sync`, or `skills.auto_sync = true`, links them into the project; since 2026.11.0 an unset `skills.dir` uses an existing `.agents/skills`, else an existing `.claude/skills`, else creates `.agents/skills` with `.claude/skills` symlinked to it — the same rule under `~` for `--global`, and with auto-sync `mise use -g` links global tools' skills there; since 2026.12.4 `skills.dirs` / `skills.global_dirs` list several directories, replacing `skills.dir` — see [Agent Skills](#agent-skills)). A vendor that signs with a private Sigstore instance needs `trusted_root = "/etc/acme/sigstore/trusted_root.json"` (2026.12.6; absolute or `~/` path; in safe mode honored only from global/system config). mise remembers accepted signers; inspect with `mise packslip pins` and reset one with `mise packslip forget <project>` only after confirming the publisher announced the change.
 
 By default any workflow of the repository may sign a GitHub release. Pin the signing workflow on tags with `workflow` (a file name, or a list when the project moved its release workflow); it cannot be combined with `pubkey`, `identity`, `identity_prefix`, or `issuer`:
 
@@ -119,6 +119,7 @@ The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools
 - `matching` narrows candidates by case-sensitive substring while keeping platform autodetection; `matching_regex` does the same with a regex. Both are ignored (silently) when `asset_pattern` is set, because that replaces autodetection entirely.
 - `additional_asset_patterns` overlays supplemental archives onto the primary asset's install directory.
 - `github_attestations = false` disables attestation verification, which removes the check that the asset was built by the expected workflow. Use it only for a tool whose releases have no attestations, and never to silence a failing verification without finding out why. `version_order = "semver"` changes tag ordering; since 2026.11.11 `version_order = "published_at"` (github, gitlab, forgejo) sorts by release date, so `latest` is the most recently published release even when its version number is lower.
+- `attestations_since = "1.2.0"` (2026.12.3; GitHub only, a full semver in quotes) makes a missing attestation fail `mise install` from that version on (every asset, `additional_asset_patterns` included; `mise lock` warns and skips the platform). Earlier and non-numeric versions are unaffected; it does nothing when `github_attestations` is off.
 - `version_regex` (2026.10.20) lists only release tags matching the pattern (unanchored, so use `^…$`), e.g. to skip data-only releases: `"github:owner/tool" = { version = "latest", prerelease = true, version_regex = '^(v\d+\.\d+\.\d+|nightly)$' }`. It only filters (`v1.2.3` is still listed as `1.2.3`); with `version_prefix`, a tag must satisfy both.
 
 ### Other Backend Options
@@ -139,7 +140,7 @@ The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools
 - Since 2026.10.12 `python = "3.12"` (a CPython minor or exact patch) gives one tool its own Python, installed as a private dependency (not added to the shell's tools) and recorded as a `python` entry in the same lockfile scope: `"pypi:black" = { version = "latest", python = "3.12" }`. It works for uv and pipx and cannot be combined with `--python`/`-p` in `uvx_args`/`pipx_args`.
 - Git subdirectories use pip's fragment, quoted, with the ref after `@`: `mise use 'pypi:git+https://github.com/o/repo#subdirectory=cli@main'` (the `.git` suffix is optional; GitHub shorthand works too).
 - aqua `libc` overrides the `libc` setting for that tool and is recorded in the lockfile; reinstall with `mise install --force` to switch an installed version. Since 2026.11.10 `github:` and `packslip:` take the same per-tool `libc` (`"github:jdx/fnox" = { version = "latest", libc = "musl" }`); it never falls back to the other libc, cannot pick glibc on a musl platform, and on `github:` has no effect with `asset_pattern` or `url`.
-- `pypi:` `indexes` and `sources` (2026.11.10) pin individual packages to a private index, like uv's `tool.uv.index`/`tool.uv.sources`, so public dependencies are never looked up there (unlike `registry_url`, which replaces the index for the whole graph). They need uv and a dependency graph (`mise lock`), and cannot be combined with `uvx = false`, `uvx_args`, or `pipx_args`. Index URLs cannot carry credentials; use uv's `UV_INDEX_<NAME>_USERNAME`/`_PASSWORD` in `install_env` or the environment:
+- `pypi:` `indexes` and `sources` (2026.11.10) pin individual packages to a private index, like uv's `tool.uv.index`/`tool.uv.sources`, so public dependencies are never looked up there (unlike `registry_url`, which replaces the index for the whole graph). They need uv and a dependency graph (`mise lock`, which does not install uv: if uv is configured but not installed it fails, so run `mise install uv` first), and cannot be combined with `uvx = false`, `uvx_args`, or `pipx_args`. Index URLs cannot carry credentials; use uv's `UV_INDEX_<NAME>_USERNAME`/`_PASSWORD` in `install_env` or the environment:
 
   ```toml
   [tools."pypi:zensical"]
@@ -160,7 +161,10 @@ The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools
 - `npm:` also installs from an `https://` tarball URL (2026.11.6), such as a pkg.pr.new preview: `[tools."npm:https://pkg.pr.new/owner/repo/@scope/pkg@343"] version = "latest"` (the whole URL is the tool name, `@` included). The version is a prefix of the tarball's SHA-256, so `mise outdated`/`mise up` refetch the URL and update when the digest changes. No `http://` or `checksum`; `mise.lock` records the version but no dependency graph. Under aube, the tarball's own URL dependencies (per-platform `optionalDependencies`) need `allow_exotic_deps` naming them.
 - `github:` lookups go to the mise-versions host first, which reveals private repo names to a third party. `versions_host_exclude = ["my-org/*"]` (2026.11.8; `MISE_VERSIONS_HOST_EXCLUDE`, comma-separated; case-insensitive `owner/repo` globs) sends those repos straight to GitHub while other tools keep using the host — narrower than `use_versions_host = false`.
 - `enable_backends = ["core", "aqua", "github"]` (2026.11.10; `MISE_ENABLE_BACKENDS`, comma-separated) is an allowlist of backends: an empty list (default) allows all; otherwise an identifier with an unlisted backend fails (`backend gem is not listed in enable_backends`) and a registry shorthand skips to its next allowed backend. Core tools use `core`; `disable_backends` still applies on top. It checks the configured backend, not tools a backend runs itself (the `node` behind `npm:`).
-- `cargo:` honors `rename_exe` (2026.10.14) to rename the installed executable.
+- `cargo:` honors `rename_exe` (2026.10.14) to rename the installed executable. Since 2026.12.3 a per-tool `registry = "corp"` installs one crate from a Cargo alternate registry (defined in `$CARGO_HOME/config.toml` or `CARGO_REGISTRIES_<NAME>_INDEX`), overriding `cargo.registry_name`; `registry = "crates-io"` takes one tool from crates.io. Versions are listed from a sparse index with the token from `CARGO_REGISTRIES_<NAME>_TOKEN` or `credentials.toml`; for a git index or a missing token, request an exact version.
+- `aqua:` takes `rename_exe` too (2026.12.6): a string renames the package's only executable (`"aqua:helm/helm" = { version = "3", rename_exe = "helm3" }`), a table maps names or globs to new names (`rename_exe = { "tool-cli" = "tool" }`). Run `mise install --force` to apply a change to an installed version.
+- `.msi` packages (2026.12.6) are unpacked like archives (as `msiexec /a` would, no registry entries or custom actions) by `http:`, and by `github:`/`aqua:` when selected explicitly with `asset_pattern` or `format: msi`; automatic asset selection never picks one. Set `strip_components` to drop the install-dir prefix (`Amazon/AWSCLIV2/…`); install once with `strip_components = 0` and check `mise where` to see the depth.
+- Credentials for private hosts come from netrc; since 2026.12.3 a `machine` entry may name a port, and `conda:` repodata/channel requests use netrc too.
 - `http:` tools can report release dates for `minimum_release_age` (2026.10.15): `version_date_expr` (expr-lang over `body`/`versions`, returning `[version, date]` pairs or a map), with optional `version_date_url` and paging via `version_date_next_expr`. Undated versions are never held back. Credentials in a URL's userinfo are stripped from `mise.lock`, and a credential query parameter (`?token=`, `?sig=`, …) makes locking fail — use `headers` or netrc.
 - `pypi:` private indexes behind a keyring (2026.10.16): set `[settings.pypi] keyring_provider = "subprocess"` and a `registry_url` with a username but no password; mise runs `keyring get` for version listing and `mise lock`, as uv does.
 - `pypi:` `registry_index` (2026.10.24) controls dependency locking against a tool's `registry_url`: `"default"` makes the registry replace PyPI (full mirrors, air-gapped), `"priority"` searches it first and PyPI second — for a registry hosting only its own packages (Gitea, Forgejo, pypiserver). A package the registry hosts is never taken from PyPI. Locking only; not recorded in the lockfile.
@@ -207,6 +211,8 @@ For private `npm:` Git sources keep credentials in git's credential helper, not 
 provenance = false   # still verified while the paranoid `provenance` category is on
 ```
 
+Attestations are fetched from `registry.npmjs.org`, so a package `.npmrc` routes elsewhere installs unchecked unless `mise.lock` pins its repository (then mise asks that registry, with `.npmrc`'s credentials, and fails if it serves none). To verify through an authenticated mirror that also serves attestations (Artifactory/Nexus npm remote), list it in `npm.provenance_mirrors = ["https://artifactory.example.com/artifactory/api/npm/npm-remote/"]` (2026.12.3).
+
 ## Tool Stubs
 
 Tool stubs are executable files with embedded TOML interpreted by `mise tool-stub`. They are useful for lazy-loading project-local tools and HTTP-distributed binaries.
@@ -224,7 +230,9 @@ Generated HTTP stubs can include platform URLs, checksums, binary paths, and a `
 - `--lock` to pin exact version and platform URLs/checksums.
 - `--checksum-algorithm sha256` when a consumer needs SHA256 (default is `blake3`); it cannot be combined with `--lock` or `--skip-download`.
 - `--bootstrap` when the stub should install mise before running.
-- `mise tool-stub ./bin/tool -- --version` for direct troubleshooting.
+- `mise tool-stub ./bin/tool -- --version` for direct troubleshooting. A relative stub path resolves from the starting directory (`MISE_CD` does not change it; `-C`/`--cd` does).
+
+Since 2026.11.16 `mise generate tool-stub --lock` needs the project's trust before reading a stub, and in safe mode refuses a stub that sets tool options.
 
 A `.cmd` launcher is written beside the stub whenever the stub could run on Windows, on every host platform, so a committed stub works for a Windows clone. Executing a stub tracks it in `~/.local/state/mise/tracked-stubs`, and `mise prune` keeps the tool versions a tracked stub needs.
 
@@ -265,6 +273,10 @@ args = ["--profile={{ 'test' if argv[0] == 'test' else 'development' }}", "exec"
 
 The `cargo`, `npm`, and `pipx` backends install without command wrappers on PATH, so a `cargo` wrapper does not intercept `cargo install` for a `cargo:` tool. Since 2026.11.15 the wrapper directory is the first `PATH` entry under `mise exec`, tasks, and `mise env` (ahead of e.g. `~/.cargo/bin`), so scripts started there get the wrapper too; a wrapper shim left by another project does nothing in a project that does not wrap that command.
 
+Since 2026.12.4, in a shell with `mise activate` (not Windows, not `--shims`), a wrapper remembers the command its first call ran and replays it without loading config, until a config/lock/`[[watch_files]]` file, installed tools, a `MISE_*` variable, `PATH`, or the directory changes. Templated wrappers, unstable `[env]` values, missing non-lazy tools, `auto_update`, and sandboxing disable the replay. `shims.wrapper_cache = false` turns it off; `mise cache clear` forgets it.
+
+A shim never trusts config: in an untrusted project it prompts or fails, even for a globally declared tool — which breaks editors and coding agents starting MCP servers in fresh clones or worktrees. Since 2026.12.2 global `[settings.shims] untrusted_config = "skip"` makes the shim warn and run without the untrusted file (its tool versions and `[env]` do not apply, so the version may differ from the project's).
+
 ## Upgrade And Prune
 
 ```bash
@@ -282,7 +294,7 @@ mise install --include-task-tools
 
 A per-tool `bump = false` (2026.11.12; not in `.tool-versions`) keeps a tool out of `mise upgrade --bump` and `mise outdated --bump`: it upgrades within its request and `mise.toml` is not rewritten. Naming it (`mise upgrade node --bump`) still bumps it: `node = { version = "22", bump = false }`.
 
-`mise audit [tool@version…] [--json]` (2026.11.12) looks up the configured tool versions in OSV.dev and lists advisories (exit 1 when any are found). It covers npm, pipx, cargo, gem, go, and dotnet packages, github/aqua/packslip tools by repository and tag, and the core go, node, python, deno, bun, and erlang; other tools are reported as not checked. `mise upgrade --vulnerable` upgrades only the affected tools, within their range (or to the newest with `--bump`), and warns when no fixed version exists.
+`mise audit [tool@version…] [--json]` (2026.11.12) looks up the configured tool versions in OSV.dev and lists advisories (exit 1 when any are found). It covers npm, pipx, cargo, gem, go, and dotnet packages, github/aqua/packslip tools by repository and tag, and the core go, node, python, deno, bun, and erlang; other tools are reported as not checked. Severity falls back to the advisory's CVSS v4/v3/v2 vector (2026.12.0; `--json` includes `cvss` and each entry's `source` file). `--monorepo` (2026.12.3; needs `monorepo_root = true` and explicit `config_roots`) checks the root and every config root in one run; `--no-global` drops tools only global/system config or `MISE_<TOOL>_VERSION` asks for. `--format sarif` (2026.12.2; also `table`, `json`) writes a SARIF 2.1.0 log for GitHub code scanning, pointing each result at the config line (or included file) that requests the tool: `mise audit --monorepo --no-global --format sarif > mise-audit.sarif`. `mise upgrade --vulnerable` upgrades only the affected tools, within their range (or to the newest with `--bump`), and warns when no fixed version exists.
 
 `mise prune` leaves the system installs directory (`mise install --system`) alone; `mise prune --system [--dry-run]` (2026.11.12) prunes it instead, using `sudo` when needed. It only knows the configs your user loads, so preview first: another user may still need a version. A system install replaced by `mise upgrade` is pruned after `upgrade.prune_after` unless that needs `sudo`; then it is kept until `mise upgrade --prune` or `mise prune --system`.
 
@@ -312,6 +324,42 @@ For IDEs and programs that cannot run mise, each tool's install directory has ru
 ### Install Layout
 
 Experimental and opt-in: `install_layout = "identity"` (plus `experimental = true`) names each installation `installs/<label>-<hash>/` by backend, version, platform, and install-affecting options, with `installs/<tool>/<version>` kept as a link. Shorthand and full backend spellings then share one install, and variants of one version can coexist. Existing installs stay put; `mise installs migrate [--dry-run] [tool@version]` reinstalls them into the new layout. `mise installs ls [tool] [--json]` lists installations (`selected`, `pinned`, `shared`) and `mise installs select <installation>` picks the one requests without a lockfile use. `http:`, `rust`, and `dotnet` keep the legacy layout. Since 2026.10.10, on Windows `experimental = true` alone turns the identity layout on; set `install_layout = "legacy"` there to keep the old one.
+
+## Agent Skills
+
+Besides skills that `packslip:` tools ship, `[skills]` (2026.12.3, **experimental**: needs `experimental = true`) declares agent skills (a directory holding `SKILL.md`) from a GitHub repository or a local path. The key is the name it is linked under; project config links into the project, global config under `~`. A declared skill wins over a tool's skill of the same name.
+
+```toml
+[settings]
+experimental = true
+
+[skills.web-design-guidelines]
+source = "github:vercel-labs/agent-skills"
+path = "skills/web-design-guidelines"   # default skills/<name>; "." = SKILL.md at the repo root (2026.12.6)
+ref = "main"                            # branch, tag, or commit; default branch when omitted
+patches = ["patches/web-design-guidelines.patch"]   # 2026.12.6; unified diffs relative to the skill dir
+
+[skills.hk-configure]
+source = "github:jdx/hk"
+version = "2"          # 2026.12.4: follow GitHub releases (latest / prefix); not with `ref`
+
+[skills.release-notes]
+source = "path:skills/release-notes"   # 2026.12.4: linked in place, never fetched or locked
+```
+
+```bash
+mise skills add https://github.com/anthropics/skills/tree/main/skills/pdf   # 2026.12.4: writes [skills] from a URL
+mise skills add github:jdx/hk skills/hk-configure skills/hk-debug           # several dirs; -g, --ref, --name, --dry-run
+mise install          # fetches declared skills; an unfetchable one fails the command after the rest install
+mise skills ls
+mise skills sync      # link into skills.dirs (or skills.dir); --global for ~, --prune to drop stale links
+mise skills upgrade [name] [--dry-run]   # re-resolve ref/version; a full commit SHA never moves
+mise outdated         # lists skills as skill:<name>; plain `mise upgrade` moves them too
+```
+
+`[settings.skills] dirs = [".agents/skills", ".claude/skills", ".github/skills"]` and `global_dirs = [...]` (2026.12.4) link into several agent directories; mise tracks its links in `.mise-skills.json` and never visits a directory removed from the list (clean it with `mise skills sync --dir <dir> --prune`).
+
+`mise.lock` pins each declared skill as `[[skills.<name>]]` with `commit` and a `checksum` of the fetched files; `mise lock`, `--check`, and `--bump` cover skills, `locked` mode errors on an unlocked one, and an install whose files do not match fails. Recording a skill moves the lockfile to `lockfile_version = 6`, which older mise cannot read — update everyone first. Without a lockfile, mise keeps the commit first resolved until the skill is upgraded. `minimum_release_age` holds back new releases and branch commits (`--minimum-release-age 0s` overrides). Fetched copies are shared and read-only; an edited copy is moved aside and refetched, so change a skill with `patches` (a patch that stops applying fails `mise skills upgrade`/`mise lock --bump`, leaving the skill where it was) or vendor it as a plain directory. mise runs nothing from a skill, but agents act on it: review what is declared. Safe mode ignores a project's `[skills]`, and paranoid `config` requires `ref` to be a full commit SHA.
 
 ## Version Files
 

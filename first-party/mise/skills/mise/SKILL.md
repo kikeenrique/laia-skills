@@ -1,6 +1,6 @@
 ---
 name: mise
-description: "Manage mise-en-place (`mise`): dev tool versions and backends, project config (`mise.toml`, `.mise.toml`, `.tool-versions`, `.miserc.toml`, `config.override.toml`), shell activation and shims, env vars and config environments, tasks (writing, debugging, caching, `mise run --affected`), hooks, generated files (install scripts, CI, devcontainers, tool stubs), plugins, dependency providers, lockfiles (`mise.lock`, `mise lock --bump`), trust and `MISE_SAFE`, MCP and LSP, machine bootstrap and dotfiles (`mise bootstrap`/`mise bs`, `[bootstrap.*]`, `[dotfiles]`, `packslip`), CI including GitHub Actions via `jdx/mise-action`, and asdf migration. Use when the user mentions mise, any of these files, settings, or `mise` subcommands, or is setting up, writing tasks for, or troubleshooting a mise-managed dev environment."
+description: "Manage mise-en-place (`mise`): dev tool versions and backends, project config (`mise.toml`, `.mise.toml`, `.tool-versions`, `.miserc.toml`, `config.override.toml`), shell activation and shims, env vars and config environments, agent skills (`[skills]`, `mise skills add`), tasks (writing, debugging, caching, `mise run --affected`), hooks, generated files (install scripts, CI, devcontainers, tool stubs), plugins, dependency providers, lockfiles (`mise.lock`, `mise lock --bump`), trust and `MISE_SAFE`, MCP and LSP, machine bootstrap and dotfiles (`mise bootstrap`/`mise bs`, `[bootstrap.*]`, `[dotfiles]`, `packslip`), CI including GitHub Actions via `jdx/mise-action`, and asdf migration. Use when the user mentions mise, any of these files, settings, or `mise` subcommands, or is setting up, writing tasks for, or troubleshooting a mise-managed dev environment."
 ---
 
 # mise
@@ -30,7 +30,7 @@ If a command option matters, verify with `mise <subcommand> --help` because mise
 | Install mise, activate shells, or get a project started | [getting-started.md](references/getting-started.md) |
 | Choose between `mise activate`, shims, `mise exec`, `mise env`, and `mise run` | [activation.md](references/activation.md) |
 | Edit `mise.toml`, config precedence, local files, global `config.override.toml`, config environments, `mise config explain`, or the `mise lsp` editor server | [config.md](references/config.md) |
-| Manage tool versions, backends, registry tools, upgrades and pruning, vulnerability checks (`mise audit`), tool auto-updates, Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
+| Manage tool versions, backends, registry tools, upgrades and pruning, vulnerability checks (`mise audit`), tool auto-updates, agent skills (`[skills]`, `mise skills`), Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
 | Add env vars, dotenv loading, templates, prompted `[vars]`, or exported env output | [environments.md](references/environments.md) |
 | Define, run, debug, or optimize `mise run` tasks, including monorepo targets, `[daemons]`, and fnox task secrets | [tasks.md](references/tasks.md) |
 | Cache task artifacts, infer a workspace graph, or run only affected projects | [workspaces-and-caching.md](references/workspaces-and-caching.md) |
@@ -168,7 +168,7 @@ mise generate tool-stub ./bin/rg --lock
 - If activation does not work, inspect shell setup and prefer `mise exec -- <command>` as a reliable temporary path.
 - If task output is confusing under parallel execution, remember style and verbosity are separate axes: `mise run --output interleave --quiet <task>`, or set `task.output` and `task.quiet`. `--jobs 1` already forces interleave. For agents and CI logs, `--output summary` (or `MISE_TASK_OUTPUT=summary`) prints only what failed; see [tasks.md](references/tasks.md).
 - If an install fails with ``option `x` is not used by the <backend> backend``, or config keys seem ignored, run `mise config explain` to spot unknown or deprecated keys; backends reject options they do not read.
-- If mise warns about a deprecated setting, check for flat `task_*` names (move them under `task.*`) and `env.mise.*` directives (use `env._.*`).
+- If mise warns about a deprecated setting, check for flat `task_*` names (move them under `task.*`). Since 2026.12.0 `env.mise.*` directives and `value`/`values` in `_.file`/`_.path`/`_.source` fail to parse (use `env._.*` and `path`), and `shorthands_file` is ignored (use `[plugins]`).
 - If installs hit GitHub rate limits, configure GitHub authentication or use `mise.lock` so resolved URLs are reused.
 - If config is ignored or prompts for trust, run `mise trust --show` and `mise doctor`. Remember safe files load untrusted and `mise run/install/exec/watch` auto-trust; `mise trust --all` covers subdirectories too. Do not blanket-trust unknown config without reviewing it.
 - If env vars are missing, compare `mise env --json`, `mise env --dotenv`, and the shell's activation state.

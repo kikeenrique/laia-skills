@@ -52,6 +52,10 @@ Share usage flags across tasks with a `.usage.kdl` flagset: `#USAGE include file
 
 Lua file tasks (`#!/usr/bin/env lua`) use `--MISE` and `--USAGE` comment headers (2026.11.8).
 
+Keep `#USAGE` lines in one block (only `#USAGE`, `#MISE`, and empty `#` lines); since 2026.12.5 a `#USAGE` line after a blank line, other comment, or code is ignored with a warning, so declare all subcommands there, above their functions.
+
+Trust (2026.11.16): for a project task, listing, completion, `--help`, `mise tasks info/deps/validate` read the files a usage spec `include`s (or an `output`'s `schema file=`) only once the project is trusted, never in safe mode; `mise run` still reads them. Shell completion never prompts for trust and leaves out commands in a `file` script's `#USAGE` spec (`complete run=`, `choices env=`) until the project (in paranoid mode, the script itself) is trusted.
+
 ## Run Tasks
 
 ```bash
@@ -60,7 +64,7 @@ mise r test
 mise run --all              # interactive selector across the whole monorepo
 mise run --multi            # checklist picker (2026.11.6): Space checks, / filters, Enter runs them as with :::
 mise run --no-global        # picker without global-config/~/.config/mise/tasks tasks; --global lists only them (2026.11.14, also with --all/--multi)
-mise tasks
+mise tasks                  # task.ls_global = false (2026.11.16) hides global tasks here; --include-global shows them
 mise tasks -a               # --all (2026.10.15); `mise tasks list` is an alias for ls
 mise tasks deps --compact
 mise tasks validate
@@ -143,7 +147,7 @@ Depend on every loaded task with a tag (2026.11.10; also in `depends_post` and `
 depends = [{ tag = "lint" }, { tag = ["test", "slow"] }]
 ```
 
-Use `depends_post` for follow-up tasks and `wait_for` for optional coordination with tasks that may already be running.
+Use `depends_post` for follow-up tasks and `wait_for` for optional coordination with tasks that may already be running. Since 2026.12.3, when a run fails mise still runs the whole `depends_post` cleanup owed by every task that started, at any depth, to the end; a cleanup task whose own `depends` fail is skipped (unless `--continue-on-error`).
 
 Set `optional = true` on a structured dependency so a name or pattern that matches nothing is not an error (an invalid pattern still is):
 
@@ -203,6 +207,16 @@ run = [
   { task = "lint" },
   { tasks = ["test:unit", "test:integration"] },
   "echo done"
+]
+```
+
+`{ parallel = [...] }` (2026.12.0) runs scripts in parallel without a task each; they share the task's dir, `env`, `tools`, `shell`, `secrets`, `usage`, sandbox, and `sources`/cache entry, are labeled `[check#1]`, are limited by `jobs`, and one failure stops the others (unless `--continue-on-error`). Task arguments without a `usage` spec are appended to the last plain script only, never to parallel ones:
+
+```toml
+[tasks.check]
+run = [
+  { parallel = ["cargo fmt --check", "cargo clippy"] },
+  { parallel = ["cargo test", "cargo doc"] },
 ]
 ```
 
@@ -287,6 +301,8 @@ proxy = false                          # not HTTP
 
 Other keys: `command`, `container_port`, `ports`, `volumes`, `data_dir`, `runtime` (`auto`/`docker`/`podman`), `runtime_args`. Global providers support the postgres, cockroachdb, and nats presets and are managed with `mise daemons providers ls/start/stop/restart <name>`.
 
+Since 2026.12.4 mise uses a pitchfork already on `PATH` (or in an installed tool's bin dir) and installs the latest only when there is none, unless `[tools]` requests a version. A preset now gives up after 5 minutes of failing `ready_cmd` (set `ready_cmd = { run = "...", timeout = "15m" }`; providers use `ready_timeout = "15m"`); a custom daemon's check has no deadline unless given one. `mise daemons prune` also drops the PostgreSQL/CockroachDB database a shared provider created for a deleted checkout (not ones with an explicit `resource`; the provider must be running and, for PostgreSQL, have no client connected). In a monorepo, a daemon's `task` is named as `mise run` would in its project (`dev:core`, `//other/project:dev:core`).
+
 `mise run dev` starts and waits for the daemon, which keeps running after the task exits. Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
 
 ## Incremental Tasks
@@ -300,7 +316,7 @@ sources = ["src/**/*.ts", "!src/**/*.test.ts", "package.json"]
 outputs = ["dist/**"]
 ```
 
-If a dependency with `sources` reruns because its inputs changed, dependent tasks rerun too.
+If a dependency with `sources` reruns because its inputs changed, dependent tasks rerun too. Since 2026.12.6 that holds even when the dependency ran in an earlier `mise run` (the first run after upgrading reruns such tasks once), and with `task.source_freshness_hash_contents = true` a task whose `sources` cover all of a dependency's `outputs` is judged by those files' contents instead: a dependency that rewrites identical bytes leaves it fresh. Since 2026.12.4 that setting also lets the artifact cache store a run whose sources were rewritten unchanged.
 
 `sources` and `outputs` can use parsed usage values, resolved per invocation: with `usage = 'arg "<target>"'`, write `sources = ["src/{{usage.target}}/**"]` and `outputs = ["dist/{{usage.target}}"]`.
 
@@ -368,7 +384,7 @@ otel.enabled = true   # MISE_OTEL_ENABLED
 otel.logs = true      # optional: also ship task stdout/stderr as OTLP logs (privacy boundary)
 ```
 
-Configure the endpoint with standard variables such as `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`; without `otel.enabled`, mise ignores them. Since 2026.10.5 exporting requires `experimental = true`, as do `git::` remote task files (`file = "git::..."`) and `git::`/`oci::` entries in `task_config.includes`: `mise run` refuses them, while `mise tasks ls/info` show the task with a warning, and gated includes are skipped. Since 2026.10.11 a remote task file (`file = "https://..."` or `git::`) whose `#MISE` headers contain template syntax needs the naming config trusted before `mise tasks ls/info/validate` render it; untrusted, they fail with `Config files in … are not trusted`. Plain headers still list without trust.
+Since 2026.12.4 task spans on Linux and macOS carry `mise.task.cpu.user_time`, `mise.task.cpu.system_time` (seconds), and `mise.task.memory.peak_rss` (bytes, the largest single process); compare CPU time with span duration to tell waiting from computing. Configure the endpoint with standard variables such as `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`; without `otel.enabled`, mise ignores them. Since 2026.10.5 exporting requires `experimental = true`, as do `git::` remote task files (`file = "git::..."`) and `git::`/`oci::` entries in `task_config.includes`: `mise run` refuses them, while `mise tasks ls/info` show the task with a warning, and gated includes are skipped. Since 2026.10.11 a remote task file (`file = "https://..."` or `git::`) whose `#MISE` headers contain template syntax needs the naming config trusted before `mise tasks ls/info/validate` render it; untrusted, they fail with `Config files in … are not trusted`. Plain headers still list without trust.
 
 Since 2026.11.4 `task_config.includes` (and config `include`) also accept `zip::https://…/shared-tasks-1.0.0.zip`: the archive is unpacked and loaded like a local task directory (shebang files made executable). Use a versioned URL — a cached download is reused for the same URL unless `task.remote_no_cache` is set.
 
@@ -408,7 +424,7 @@ run = "cargo build"
 run_windows = "cargo build --features windows"
 ```
 
-Since 2026.10.18 `run_windows = []` skips the task on Windows.
+Since 2026.10.18 `run_windows = []` skips the task on Windows. Since 2026.12.6 `mise tasks validate` warns when a `run` uses POSIX-only syntax (`${VAR:-default}`, single-quoted arguments) that `cmd` cannot run and the task has neither `run_windows` nor `shell`.
 
 ## Troubleshooting
 

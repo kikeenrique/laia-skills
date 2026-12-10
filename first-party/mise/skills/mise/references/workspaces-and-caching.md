@@ -87,6 +87,10 @@ The namespace is routing metadata, not a secret. The client only permits remote 
 
 Enabling `cache` is a correctness assertion: identical key material must yield equivalent logs and outputs. Do not cache tasks that depend on wall-clock time, randomness, mutable network responses, or undeclared files. Cache entries contain captured stdout/stderr and every declared output, so they are not secret-free. Give untrusted PR jobs read-only access and a separate namespace.
 
+The key reaches other projects only through dependency tasks' keys; a workspace-graph edge adds nothing to it. When a task reads another project's files (e.g. a TypeScript client reading `../api/routes.json`), list them in its `sources`, or a cache hit restores a stale result.
+
+A run is not stored when a source changed while it ran. Since 2026.12.4, with `task.source_freshness_hash_contents = true` a source rewritten with identical bytes (or changed and restored) no longer blocks storing. With the same setting (2026.12.6), a task in a uv workspace member that lists the workspace `uv.lock`/root `pyproject.toml` as `sources` is only made stale by lock entries that reach its own environment (the cache key still hashes both files whole).
+
 On Linux, `cache = { enabled = true, audit = true }` uses `strace` to report undeclared reads/writes; it is advisory and needs `mise run --force` because cached tasks do not execute.
 
 Since 2026.11.14 `cache = { enabled = true, sandbox = true }` enforces the declaration on Linux: the task runs in a sandbox derived from it (reads limited to `sources`, the defining config files, cached dependencies' outputs, and system paths; writes to its output directories plus a private `TMPDIR`; env limited to essentials, task `env`, `cache.env`, `global_env`, `pass_through_env`; no network). Undeclared access fails (`Permission denied`) instead of being cached. Outputs need a directory of their own (not shared with sources or the config file), or the task fails before starting. Widen with `allow_read`/`allow_write` (task keys or `--allow-read`/`--allow-write`; the paths, not contents, join the key) — tools mise did not install (e.g. `~/.cargo`) need an `allow_read`. `--task-cache off` does not disable it; on macOS and Windows mise warns and runs unsandboxed.
@@ -108,7 +112,9 @@ mise tasks graph --explain   # which provider inferred each project, edge, and t
 mise tasks graph --json
 ```
 
-Since 2026.11.8 a root `package.json` with a `name` is a project for every package manager (npm and Bun too, not only pnpm/Yarn), so its `scripts` run like any other package's.
+Since 2026.11.8 a root `package.json` with a `name` is a project for every package manager (npm and Bun too, not only pnpm/Yarn), so its `scripts` run like any other package's. Since 2026.12.6, with `node` in `task.auto_infer` and no workspace declared (no `pnpm-workspace.yaml` or `workspaces`), the root `package.json` and the `package.json` in each `[monorepo].config_roots` directory become projects, so their scripts run without adding `workspaces`; packages without a usable unique `name` are skipped with a warning. Imported scripts are never rendered as templates; one containing `{{`, `{%`, or `{#` is skipped with a warning.
+
+Go edges (2026.12.1) come from `require` directives in a module's `go.mod` that name another `go.work` module (`// indirect` included); add imports without a `require` via overrides.
 
 Override inferred values with `[monorepo.projects."node:@acme/web"]`; shared task defaults go in `[monorepo.task_defaults.<task>]`. `task.auto_infer` selects which ecosystems are inferred.
 
@@ -130,6 +136,16 @@ mise run --affected --affected-uncommitted --affected-untracked build   # only w
 mise selects projects owning changed paths, then follows reverse dependencies so downstream projects are included. Workspace-global paths and `task_config.global_inputs` select the whole workspace. Defaults are `HEAD~1`..`HEAD` locally; `MISE_AFFECTED_BASE`/`MISE_AFFECTED_HEAD` override, and GitHub Actions / GitLab MR metadata supply CI defaults.
 
 Since 2026.10.6 a change is the committed `<base>...<head>` range **plus** staged/unstaged edits to tracked files and untracked, unignored files — the working tree counts only when the head revision is the checked-out commit. Naming any of `--affected-committed`, `--affected-uncommitted`, `--affected-untracked` (env `MISE_AFFECTED_COMMITTED`/`_UNCOMMITTED`/`_UNTRACKED`) limits selection to those sources; the working-tree flags error with a different `--affected-head`. Use `--affected-committed` in CI jobs that write untracked files before running `--affected`.
+
+Selection refinements (2026.12.1):
+
+- A changed file a project's config `include`s selects only the projects that include it (and nested ones).
+- `[monorepo] affected_ignore = ["README.md", "LICENSE", "**/docs/**/*.md"]` (globs like `sources`, relative to the root) lists changed files that select no project; a file also in `task_config.global_inputs` still selects everything.
+- A root workspace manifest that no project owns (`Cargo.toml`, `pyproject.toml`, `go.work`/`go.work.sum`, `package.json`/`pnpm-workspace.yaml`/`aube-workspace.yaml`) selects only that provider's projects (reason `workspace manifest`).
+- `uv.lock` and `Cargo.lock` changes, like `pnpm-lock.yaml`, select only the members depending on a changed entry; if the change cannot be attributed, every project of that ecosystem is selected. Since 2026.12.6 freshness also ignores other members' lock changes for uv member tasks.
+- `--affected-json` lists each task's transitive `dependencies` with their projects, so CI can restore caches or skip jobs another task already covers (empty with `--skip-deps`).
+
+Since 2026.12.3 every task in an `--affected` run gets `MISE_AFFECTED=1`, `MISE_AFFECTED_BASE`, and `MISE_AFFECTED_HEAD` (the revision names, e.g. `origin/main`, not hashes) so a tool can narrow work itself (`vitest run --changed="$MISE_AFFECTED_BASE"`). A narrowed run looks like a full one, so give such tasks `outputs = []` and `cache = { enabled = false }`.
 
 Normal task dependencies expand after selection, so a selected task can still pull a prerequisite from an unchanged project.
 

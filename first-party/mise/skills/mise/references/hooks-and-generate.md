@@ -4,7 +4,7 @@ Use this reference when configuring lifecycle hooks, file watchers, or generated
 
 ## Hooks
 
-Hooks are configured in `mise.toml`. Most hooks require `mise activate`; `preinstall` and `postinstall` also run without shell activation.
+Hooks are configured in `mise.toml`. Most hooks require `mise activate`; `preinstall`, `postinstall`, `preuninstall`, and `postuninstall` also run without shell activation.
 
 ```toml
 [hooks]
@@ -51,6 +51,21 @@ The string form runs only on a fresh install or repair. To run it on every expli
 Project-level `postinstall` receives `MISE_INSTALLED_TOOLS` as a JSON array of `{name, version, requested_version, backend, install_path}` — `requested_version` is the selector before resolution (`latest`, `20`, `lts`, `ref:main`), `backend` the canonical id such as `core:node`. It also runs when `mise install` finds nothing to install, with `MISE_INSTALLED_TOOLS="[]"` — guard on that if the hook should only act on real installs.
 
 `preinstall`/`postinstall` run with the project root as cwd; the invocation directory stays in `MISE_ORIGINAL_CWD`.
+
+## Uninstall Hooks
+
+Since 2026.12.3 `preuninstall` and `postuninstall` run (without shell activation) when mise removes installed versions: `mise uninstall`, `mise prune`, `mise unuse` that removes a version, and versions `mise upgrade` replaces (immediately with `--prune`, otherwise when they are pruned after `upgrade.prune_after`). They do not run for removing a tool from config, `mise install --force`, or `mise plugins uninstall --purge`. Each runs once per batch with `MISE_UNINSTALLED_TOOLS`, a JSON array of `{name, version, backend, install_path}` (`install_path` is already gone in `postuninstall`). Use them to clean up what a `postinstall` created outside the install dir:
+
+```toml
+# ~/.config/mise/config.toml — removals can happen from any directory
+[hooks]
+postuninstall = '''
+echo "$MISE_UNINSTALLED_TOOLS" | jq -r '.[] | "\(.name)-\(.version)"' |
+  while read -r id; do rm -f "$HOME/.local/share/bash-completion/completions/$id"; done
+'''
+```
+
+A project's uninstall hooks run only when the current directory is inside it. A failing `preuninstall` warns and does not stop the removal; `--dry-run` prints the hooks it would run.
 
 ## Task Hooks
 
@@ -115,7 +130,7 @@ script = ['source "$MISE_PROJECT_ROOT/completions.sh"', "export PROJECT_READY=1"
 
 Here `shell` is a shell **name** (`bash`, `zsh`, `fish`), not an inline shell command, and `script`/`scripts` may be arrays. mise only emits the script when the active `mise activate` shell matches. The script runs in the shell's current directory, which may be a subdirectory, so reach project files through `$MISE_PROJECT_ROOT`. Only `enter`, `leave`, and `cd` can be current-shell hooks.
 
-On `preinstall`/`postinstall`, `script`/`scripts` are deprecated legacy aliases for `run`, and a `shell` set alongside them is ignored with a warning. Use `run = "..."` with `shell = "bash -c"` there.
+On the install and uninstall hooks, `script`/`scripts` are deprecated legacy aliases for `run`, and a `shell` set alongside them is ignored with a warning. Use `run = "..."` with `shell = "bash -c"` there.
 
 Do not use shell hooks for state that must be cleaned up on leave. Use `[env]` when mise should manage environment changes.
 

@@ -55,12 +55,12 @@ The separate `env_file` setting (`MISE_ENV_FILE`) also loads dotenv files from t
 
 Dotenv quoting works as in a shell: single-quoted text is literal (backslashes included), adjacent quoted and unquoted parts are joined (`'it'\''s'` → `it's`), and an unpaired quote such as `O'Brien` is kept as written. Single-quote values that must keep their own quotes, such as JSON: `CONFIG='{"debug": true}'`. YAML values are read as written (`VERSION: 1.10` stays `1.10`, `ZIP: 02134` keeps its zero).
 
+Removed in 2026.12.0 — a config using these now **fails to parse**: `env.mise.*` (use `env._.*`), and `value` / `values` in a `_.file`/`_.path`/`_.source` table, including under `vars._` (use `path`, string or array). `value` in an ordinary variable table (`SECRET = { value = "...", redact = true }`) is unaffected.
+
 Deprecated spellings — do not emit these:
 
 | Deprecated | Use | Removed |
 | --- | --- | --- |
-| `env.mise.*` | `env._.*` | 2026.12.0 |
-| `value` / `values` in `_.file`/`_.path`/`_.source` | `path` (string or array) | 2026.12.0 |
 | top-level `env_file`, `dotenv`, `env_path` | `env._.file`, `env._.path` | 2027.4.0 |
 | `virtualenv` tool option | `env._.python.venv` | future release |
 
@@ -172,4 +172,21 @@ The `[settings] tera_v1 = true` form also works. Both are removed in mise 2027.4
 
 ## Safety
 
-Treat env directives, templates, and sourced files as code-like behavior. Review config before using `mise trust`, and avoid committing secrets in `mise.toml`. Use local files or an external secrets workflow for developer-specific secrets. For per-task grants from fnox (`[secrets.fnox]`, task `secrets`, `mise run --secrets`), see the Secrets section in [tasks.md](tasks.md); `{{ secrets.X }}` is rejected in `[env]` and `[vars]`.
+Treat env directives, templates, and sourced files as code-like behavior. Review config before using `mise trust`, and avoid committing secrets in `mise.toml`. Do not set `PS1`/`PROMPT` itself in `[env]` (shells rarely export it, so the project prompt replaces the user's and leaving the project leaves Bash with none); set a variable of your own and read it from the prompt.
+
+### Age Secrets On Hardware Keys
+
+Since 2026.11.16 `age`-encrypted values (`KEY = { age = "<base64>" }`, written with `mise set --age-encrypt`) can be decrypted by hardware-backed identities through age plugins: Secure Enclave (`mise use -g age-plugin-se`), TPM 2.0 (`age-plugin-tpm`), YubiKey PIV (`age-plugin-yubikey`). mise finds the plugin on `PATH` or among its installed tools (never via a shim). Point `age.identity_files` (or `age.key_file`, `MISE_AGE_KEY`) at the plugin's `AGE-PLUGIN-…` identity file:
+
+```bash
+mise exec -- age-plugin-se keygen --access-control=any-biometry -o ~/.config/mise/se.txt
+mise set --age-encrypt --prompt --age-recipient age1se1... --age-recipient age1<backup> DB_PASSWORD
+```
+
+```toml
+# ~/.config/mise/config.toml
+[settings.age]
+identity_files = ["~/.config/mise/se.txt"]
+```
+
+Always add a software recipient kept somewhere safe as a backup: a Secure Enclave key cannot leave the Mac. Software identities are tried first, a plugin runs only for values nothing else decrypts, and several values are unwrapped in one plugin session. age cannot mix a post-quantum recipient (`age1pq1…`, `age-keygen`'s default since age 1.4) with classic ones in one value; when the key file holds a post-quantum identity, mise encrypts only to its post-quantum keys. ECDSA SSH keys (e.g. Secretive's) cannot be age identities. Use local files or an external secrets workflow for developer-specific secrets. For per-task grants from fnox (`[secrets.fnox]`, task `secrets`, `mise run --secrets`), see the Secrets section in [tasks.md](tasks.md); `{{ secrets.X }}` is rejected in `[env]` and `[vars]`.

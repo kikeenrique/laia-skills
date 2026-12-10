@@ -136,6 +136,8 @@ target = "~/AppData/Roaming"
 "~/.crossnote" = { source = "crossnote", mode = "symlink" }   # walk skips vscode/.config/crossnote
 ```
 
+Since 2026.12.6 a group's `target` is a template (config context such as `env`, `xdg_config_home`, `config_root`; no `exec()` or `vars`), e.g. `target = "{{ env.HOME }}"`; it must render to an absolute or `~/` path or the whole group is ignored with a warning. Entry keys are not rendered.
+
 Two selected groups writing the same path fail before anything is written. `mise dot status` lists files from deselected or shrunk groups as `orphaned`; `mise dot apply --prune` (or `mise bootstrap --prune-dotfiles`) removes them and `mise dot unapply --group <name>` removes one group's files. `mise dot add`/`edit` route a file under a group's target into its root (`--group` when ambiguous). Since 2026.10.12 a group entry with `mode = "template"` and no `source` falls back to the same path plus `.tera` (`"~/.config/git/config" = { mode = "template" }` renders `home/dot-config/git/config.tera`, not also deployed with the suffix). `mise dot add --changed` also captures files a copy-mode group discovers in its tree.
 
 ## Commands
@@ -198,6 +200,8 @@ To make each machine visible in commit lists such as GitHub's, set the history c
 git_name = "{hostname}"
 ```
 
+`~` is the home `MISE_TILDE_HOME` names (2026.12.6; see [config.md](config.md)) — on Windows the user profile, even from MSYS2/Cygwin, so set it in every shell that runs `mise dot` there. After `~` moves, history refuses to save files saved under the old home (`mise dot status` explains); copy them into the new home, then `mise dot save --rehome` once per selected profile (e.g. `mise -E work dot save --rehome`). The history watcher service needs the same variable in its `environment`, then `mise bootstrap services apply`.
+
 History operations take a lock; a command that finds it held waits `history.lock_wait` (2026.11.6, default `30s`, max `1h`, `0` fails at once) and then fails with `another history operation is running`. Set it per run where needed, e.g. `MISE_HISTORY_LOCK_WAIT=5m mise dot save`; `mise dot watch` and `mise dot recover` never wait.
 
 Synchronization pushes checkpoints to a Git remote so another machine can restore them with `mise bootstrap --adopt <repo>`. Use a **private** repository: sync sends earlier checkpoints too, so temporary edits become part of the shared history. Configure encryption before first saving files that need it.
@@ -212,7 +216,11 @@ On a machine whose files differ from the setup repository, `mise bootstrap --ado
 
 `sync`, `pull`, and `apply` do different jobs: `mise dot sync` only fetches/pushes history and never touches files; `mise dot pull` writes fetched versions to tracked paths (including a `copy`/`template` *source*); `mise dot apply` copies or renders `[dotfiles]` targets. After a tracked template source changes on another machine, run `sync` → `pull` → `apply`; the `sync`-mode watcher pulls but does not render.
 
-When a variant becomes newly selected on a machine (e.g. a `-E work` profile another machine saved), `mise dot status` shows it as `not applied here` and saves skip it until `mise dot pull`; a differing local copy is a conflict — `--take-remote <path>` (unrecoverable here) or `--keep-local <path>` then `mise dot save <path>`.
+When a variant becomes newly selected on a machine (e.g. a `-E work` profile another machine saved), `mise dot status` shows it as `not applied here` and saves skip it until `mise dot pull`; a differing local copy is a conflict — `--take-remote <path>` (unrecoverable here) or `--keep-local <path>` then `mise dot save <path>`. The path only says which conflict to decide: while others remain, mise just records the decision, and the command that decides the last one applies every incoming change at once; preview with `mise dot pull --dry-run --take-remote <path>`.
+
+Since 2026.12.4 connecting an origin with the other Git object format (SHA-1 vs SHA-256) converts the local history to it, keeping checkpoint numbers and leaving the original as `$MISE_STATE_DIR/history/repo-<format>-<time>.git` (deletable); undecided conflicts are asked again. Detecting an empty origin's format needs Git 2.41+.
+
+For encrypted dotfiles, age 1.4's `age-keygen` makes post-quantum recipients (`age1pq1…`; `-pq=false` for x25519); a file's recipients must all be post-quantum or all classic.
 
 `history.notify` desktop notifications cover only sync conflicts that pause sharing; `mise doctor` and `mise dot status` show whether they can be delivered (Homebrew builds on macOS never notify), and `mise dot notify` triggers the macOS permission prompt.
 

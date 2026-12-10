@@ -58,6 +58,10 @@ AWS_PROFILE = "personal"
 
 It is never a default write target: pass `--override` (on `use`, `unuse`, `set`, `unset`, `settings set|add|unset`, `config get|set`; conflicts with `--global`/`--path`). `mise config ls` marks it in a `Tier` column. A tool declared there is resolved on its own and locked in the global `mise.lock`, not the project's. `MISE_GLOBAL_CONFIG_FILE` turns override files off, and (like `MISE_SYSTEM_CONFIG_FILE`) loads no `MISE_ENV` variants or `.local` files beside it as global config — point it at the variant file itself to use one. It replaces only the global config: a project under `~` still loads `~/.config/mise/config.toml` as a project config while walking up; add that path to `ignored_config_paths` to skip it. Unrelated to `MISE_OVERRIDE_CONFIG_FILENAMES`.
 
+### Where `~` Points
+
+`MISE_TILDE_HOME` (2026.12.6; absolute path, otherwise ignored with a warning) sets the directory `~/` expands to in paths mise reads (`[env]` paths, `[dotfiles]` targets, `MISE_DATA_DIR=~/mise`) and the home `mise dot` deploys to and tracks. Defaults to `$HOME` (the user profile on Windows). Use it under MSYS2/Cygwin (`export MISE_TILDE_HOME="$(cygpath -w "$HOME")"`), or set it once in the login profile so a project `[env]` that changes `HOME` does not move `~`. mise's own default config/data/cache/state dirs and `.netrc` still follow the real home. After it moves, dotfiles history refuses to save until the files are copied over and `mise dot save --rehome` runs (see [dotfiles.md](dotfiles.md)).
+
 ## Hierarchy And Merge Behavior
 
 mise walks up from the current directory, finds config files, and merges broad parent config with more specific child config. Closer config wins on conflicts.
@@ -119,7 +123,7 @@ elixir = "https://github.com/my-org/mise-elixir.git"
 "vfox-backend:myplugin" = "https://github.com/jdx/vfox-npm"
 ```
 
-`[plugins]` replaces the deprecated `settings.shorthands_file` / `MISE_SHORTHANDS_FILE` mechanism. Put shared shortname-to-backend or shortname-to-URL entries here; use `mise plugin install <name> <url>` for one-off local installs.
+`[plugins]` replaces `settings.shorthands_file` / `MISE_SHORTHANDS_FILE`, **removed in 2026.12.0** (the setting is now ignored). Move its `shortname = "backend-or-url"` rows here; a row whose value starts with a plugin type moves the type to the key (`foo = "vfox:packslip:github.com/example/tool"` becomes `"vfox:foo" = "packslip:github.com/example/tool"`). Use `mise plugin install <name> <url>` for one-off local installs. Since 2026.12.4, when several config files name the same plugin the closest wins, so a project entry replaces a global one.
 
 Use `[tool_alias]` for version aliases and `[shell_alias]` for shell aliases. The old `[alias]` spelling still works but is deprecated:
 
@@ -159,7 +163,7 @@ env = ["development"]
 
 `MISE_ENV` cannot be set in `mise.toml` because it decides which config files are loaded. Multiple environments can be comma-separated, with later ones taking precedence.
 
-For a personal selection, use an untracked `.miserc.local.toml` in the project (add it to your global git ignore), or `miserc.local.toml` in `MISE_CONFIG_DIR` for the whole machine. Local files override only the fields they set (`env` replaces the list; `env = []` clears it). Lookup order: each directory upward (`.miserc.local.toml`, `.miserc.toml`, `.config/miserc.toml`), then `~/.config/mise/miserc.local.toml`, `~/.config/mise/miserc.toml`, `/etc/mise/miserc.toml`. `-E`/`MISE_ENV` still win, and `--no-config` skips miserc discovery. Since 2026.11.0 a project miserc file (which loads without trust) can add environments but can no longer drop or reorder ones the system or global miserc files select — so a security baseline loaded from a global environment cannot be switched off by a repository. Since 2026.11.15 a project miserc file is narrowed further: its environments select project files only (never a global/system `config.<env>.toml`); environment names may use only letters, digits, `_`, `-`, `.` (others are ignored with a warning); `ignored_config_paths` only adds to the inherited list; override filenames must be bare names ending in `.toml` / `tool-versions`; and only the first 64 entries of `env` and each override list (64 `env_sets` environments in total) are used. Put anything else in `~/.config/mise/miserc.toml`, `-E`, or `MISE_ENV`.
+For a personal selection, use an untracked `.miserc.local.toml` in the project (add it to your global git ignore), or `miserc.local.toml` in `MISE_CONFIG_DIR` for the whole machine. Local files override only the fields they set (`env` replaces the list; `env = []` clears it). Lookup order: each directory upward (`.miserc.local.toml`, `.miserc.toml`, `.config/miserc.toml`), then `~/.config/mise/miserc.local.toml`, `~/.config/mise/miserc.toml`, `/etc/mise/miserc.toml`. `-E`/`MISE_ENV` still win, and `--no-config` skips miserc discovery. Since 2026.11.0 a project miserc file (which loads without trust) can add environments but can no longer drop or reorder ones the system or global miserc files select — so a security baseline loaded from a global environment cannot be switched off by a repository. Since 2026.11.15 a project miserc file is narrowed further (since 2026.12.2 the environments it selects load the matching global/system `config.<env>.toml` too, as well as project files — keep settings such as `yes` out of global environment files whose names a project could select; a project can turn `auto_env` on but not off); environment names may use only letters, digits, `_`, `-`, `.` (others are ignored with a warning); `ignored_config_paths` only adds to the inherited list; override filenames must be bare names ending in `.toml` / `tool-versions`; and only the first 64 entries of `env` and each override list (64 `env_sets` environments in total) are used. Put anything else in `~/.config/mise/miserc.toml`, `-E`, or `MISE_ENV`.
 
 A miserc file can name sets of environments (2026.11.1); `env`, `-E`, and `MISE_ENV` expand a set name one level (order kept, duplicates dropped; a name that is not a set is an ordinary environment). A project miserc cannot redefine a global set. `mise bootstrap -E workstation --save-env` writes the selection to `miserc.local.toml`:
 
@@ -191,6 +195,8 @@ mise/conf.d/tools.development.local.toml  # MISE_ENV=development, gitignored
 ```
 
 Set `env_conf_d = false` explicitly to keep the old behavior without the deprecation warning.
+
+Since 2026.12.4, with `env_conf_d` on, a single-file `<name>.local.toml` fragment loads with the directory's other local files: `tools.local.toml` overrides `tools.toml`, `config.toml`, and `tools.development.toml`, but not `tools.development.local.toml`. Without `env_conf_d`, all fragments load alphabetically before the directory's own config.
 
 ### Platform Environments
 
