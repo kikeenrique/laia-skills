@@ -2,7 +2,7 @@ Reason: audit 2026-11: drop eval pressure and subagent mandates, align coverage 
 Date: 2026-11-09
 
 diff --git a/SKILL.md b/SKILL.md
-index 64b8f86..13898a6 100644
+index d430044..01c0027 100644
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -39,7 +39,7 @@ This skill performs **specific, targeted modernizations** in both **Swift and Ob

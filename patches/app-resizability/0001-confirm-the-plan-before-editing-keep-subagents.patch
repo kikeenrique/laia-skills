@@ -2,14 +2,14 @@ Reason: Confirm the plan before editing, keep subagents read-only, never hand-ed
 Date: 2026-10-28
 
 diff --git a/SKILL.md b/SKILL.md
-index a164c7c..64b8f86 100644
+index c2757c0..d430044 100644
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -1,6 +1,6 @@
  ---
  name: app-resizability
--description: "Use when an app's layout must adapt to a window that changes size while the app runs, or when an app must support more than one window. That includes being asked to make an app resizable or support a resizable window, a layout that breaks or does not adapt as the window resizes, and preparing or optimizing an app for the foldable iPhone Duo, split-screen multitasking, or Stage Manager. Modernizes the app by replacing legacy shared-state APIs with context-appropriate alternatives: mainScreen, interfaceOrientation, userInterfaceIdiom, application and scene lifecycle, and safe area insets."
-+description: "Use when an app's layout must adapt to a window that changes size while the app runs, or when an app must support more than one window. That includes being asked to make an app resizable or support a resizable window, a layout that breaks or does not adapt as the window resizes, and preparing or optimizing an app for the foldable iPhone Duo, split-screen multitasking, or Stage Manager. Modernizes the app by replacing legacy shared-state APIs with context-appropriate alternatives: mainScreen, interfaceOrientation, userInterfaceIdiom, application and scene lifecycle, and safe area insets. For SwiftUI fold or iPhone Duo layouts (ArrangementView, ReservedRegion, hinge effects), use the swiftui-expert-skill skill."
+-description: "Make an app's layout adapt to resizable windows and multiple windows: replace mainScreen, interfaceOrientation and idiom checks; support split screen, Stage Manager, and iPhone Duo."
++description: "Make an app's layout adapt to resizable windows and multiple windows: replace mainScreen, interfaceOrientation and idiom checks; support split screen, Stage Manager, and iPhone Duo. For SwiftUI fold or iPhone Duo layouts (ArrangementView, ReservedRegion, hinge effects), use the swiftui-expert-skill skill."
  ---
  # App Resizability Skill
  

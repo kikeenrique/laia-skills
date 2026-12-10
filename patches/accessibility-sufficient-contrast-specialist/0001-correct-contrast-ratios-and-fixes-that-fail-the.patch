@@ -2,7 +2,7 @@ Reason: Correct contrast ratios and fixes that fail the threshold
 Date: 2026-10-28
 
 diff --git a/SKILL.md b/SKILL.md
-index a5a27d6..389b994 100644
+index bbc6590..9aa35e9 100644
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -27,7 +27,7 @@ iOS, macOS, tvOS, watchOS, visionOS. This skill works with SwiftUI, UIKit, and A
