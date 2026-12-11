@@ -67,6 +67,8 @@
     "swiftui-specialist": { "source": "third-party/kikeenrique__xcode-skills" },
     "swiftui-whats-new-27": { "source": "third-party/kikeenrique__xcode-skills" },
     "tkr-skill-writer": { "source": "third-party/tomkrikorian__visionOSAgents" },
+    "translation": { "source": "third-party/kikeenrique__xcode-skills" },
+    "translation-coordinator": { "source": "third-party/kikeenrique__xcode-skills" },
     "ui-ux-pro-max": { "source": "third-party/nextlevelbuilder__ui-ux-pro-max-skill" },
     "usd-editor": { "source": "third-party/tomkrikorian__visionOSAgents" },
     "usdkit-runtime-developer": { "source": "third-party/tomkrikorian__visionOSAgents" },
