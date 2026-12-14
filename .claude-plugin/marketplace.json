@@ -47,8 +47,8 @@
         "repo": "kikeenrique/laia-skills",
         "ref": "main"
       },
-      "version": "1.0.4",
-      "description": "Autonomous iOS Simulator UI verification flow verified against manzanero v0.4.0: build, install, launch, inspect the accessibility tree, press, fill, slider, gestures by element, hit tests, back, edge swipes, batch, screenshot, video, and verify.",
+      "version": "1.0.5",
+      "description": "Autonomous iOS Simulator UI verification flow verified against manzanero v0.5.0: build, install, launch, inspect the accessibility tree, press, fill, slider, gestures by element, hit tests, back, edge swipes, batch, screenshot, video, crash reports, and verify.",
       "author": { "name": "Enrique Garcia" },
       "homepage": "https://github.com/kikeenrique/laia-skills",
       "repository": "https://github.com/kikeenrique/laia-skills",

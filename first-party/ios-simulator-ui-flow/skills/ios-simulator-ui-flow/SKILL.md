@@ -5,7 +5,7 @@ description: "Autonomous iOS Simulator UI verification flow for iOS apps. Use wh
 
 # iOS Simulator UI Verification Flow
 
-Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified against manzanero `v0.4.0` and keeps the workflow command-oriented: use project-native build commands, `xcrun simctl` for lifecycle and logs, and manzanero for accessibility-tree inspection, input, screenshots, and video.
+Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified against manzanero `v0.5.0` and keeps the workflow command-oriented: use project-native build commands, `xcrun simctl` for lifecycle and logs, and manzanero for accessibility-tree inspection, input, screenshots, and video.
 
 ## Principles
 
@@ -19,8 +19,8 @@ Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified
 
 ## Prerequisites
 
-- An Apple silicon Mac with macOS 26.6 or later and Xcode 27 or later selected, with the target iOS Simulator runtime installed. manzanero has no Intel build and does not support Xcode 26.
-- manzanero `v0.4.0` or newer in `PATH`: `brew install kikeenrique/tap/manzanero` (`brew upgrade kikeenrique/tap/manzanero` if `manzanero swipe --help` lists no `--from-edge`). `manzanero doctor` checks the Xcode and macOS minimums.
+- An Apple silicon Mac with macOS 26.6 or later and Xcode 27 or later selected, with the target iOS Simulator runtime installed. manzanero has no Intel build and does not support Xcode 26. An iOS 26 simulator runtime under Xcode 27 works too (run on iOS 26.5); there a touch is refused, with nothing sent, while the simulator is locked: `manzanero button home` twice wakes and unlocks it.
+- manzanero `v0.5.0` or newer in `PATH`: `brew install kikeenrique/tap/manzanero` (`brew upgrade kikeenrique/tap/manzanero` if `manzanero --help` lists no `crashes` command). `manzanero doctor` checks the Xcode and macOS minimums.
 - `xcsift` for Swift and Xcode build output.
 - A generated Xcode project or workspace. For Tuist projects, run `tuist generate --no-open` before building.
 - A project-local artifact directory such as `tmp/` for screenshots, trees, logs, and video. Create it with `mkdir -p tmp` when needed.
@@ -167,7 +167,16 @@ kill "$LOG_PID" 2>/dev/null
 cat tmp/simulator.log
 ```
 
-For a bounded read without a background job, `manzanero logs --bundle "$BUNDLE_ID" --last 120 --simulator "$UDID"` reads the app's last two minutes of persisted entries, and `manzanero last-crash --bundle "$BUNDLE_ID" --simulator "$UDID"` returns its newest crash report, symbolicated (see their `--help`).
+For a bounded read without a background job, `manzanero logs --bundle "$BUNDLE_ID" --last 120 --simulator "$UDID"` reads the app's last two minutes of persisted entries, and `manzanero last-crash --bundle "$BUNDLE_ID" --simulator "$UDID"` returns its newest crash report, symbolicated (see their `--help`). The Mac writes a simulator's crash report late: about two seconds after the crash usually, but 9 to 26 seconds for the first crash of a freshly built app, so a `last-crash` that answers `found: false` right after a crash is asked again after a wait.
+
+To ask whether the app crashed at all during a flow, and how often, `crashes` groups every crash report of the named processes in a window of time by process and signature (exception type, signal, top frame), each group with its count, first and last time, and the newest report's top frames:
+
+```bash
+manzanero crashes --simulator "$UDID" --bundle "$BUNDLE_ID" --since 30m
+manzanero crashes --simulator "$UDID" --bundle "$BUNDLE_ID" --since 30m --fail-on-crash   # exit 2 when one is found
+```
+
+`--bundle` and `--process` are repeatable (an app and its extensions), `--since` takes a duration (`30s`, `90m`, `24h`, `7d`) or an ISO-8601 date and defaults to `24h`, `--limit` sets the frames shown (5 by default), and `--symbols <dSYM|app|binary>` resolves the app's frames. It reads the reports on the Mac and contacts no simulator, so it works on one that is shut down, and it is not a `batch` step. The receipt's `crashFound` and `totals.crashes` carry the answer; the exit status is 0 with or without crashes unless `--fail-on-crash` is given.
 
 ## 5. Observe The UI
 
@@ -187,6 +196,7 @@ Reading a tree:
 - What an element is comes in `traitNames` (`button`, `staticText`, `adjustable`, `selected`, `notEnabled`, `toggleButton`, …); read it instead of decoding the numeric `traits`.
 - Filter with `grep`, or `jq` on a full tree, for the fields you need rather than reading the whole tree, and keep the filter loose enough not to hide the field that carries the answer.
 - A tree lists at most 512 nodes by default and says so with `truncated: true`; `--max-nodes 2048` reads more. An element missing from a truncated tree may simply be in the part left out.
+- The Home Screen's tree is whole but slow on a simulator: 17 to 36 s for a `tree`, and about 20 s for a `wait` or a press by label there (`liveVisibility` in the result says each element's visibility was read separately). Open an app with `manzanero launch`, not by pressing its icon.
 
 Capture a screenshot for visual review:
 
@@ -384,7 +394,7 @@ Use this loop after UI-affecting changes:
 4. Capture a before screenshot if layout changed.
 5. Drive the shortest flow that reaches the target screen.
 6. Verify the postcondition with `wait`, a fresh `tree`, or a screenshot.
-7. Read logs if the behavior is unexpected.
+7. Read logs, and `manzanero crashes` for the flow's window, if the behavior is unexpected.
 8. Fix code and repeat until the rendered state and accessibility-tree state both match the expected result.
 
 For existing apps, grow accessibility coverage as part of the verification work. Add `.accessibilityIdentifier` to stable leaf elements that need to be tapped, queried, or used as render anchors. Add `.accessibilityValue` when state needs to be asserted. Avoid placing a shared identifier on a root SwiftUI container when a leaf identifier would be more precise.
@@ -397,7 +407,7 @@ For existing apps, grow accessibility coverage as part of the verification work.
 - **Selector refused**: The message says why: not visible, another element answers at its centre (something covers it; `hit` at that point shows what), several matches (`--trait`, `--index`, or a narrower selector), or no match. Fix the cause rather than tapping the frame.
 - **Input sent but state does not change**: `wait` for the expected condition instead of re-sending; confirm the target with a fresh tree; on Xcode 27, check Device Hub **Resize Mode** first.
 - **Coordinate taps miss**: Use a gesture by element instead when the target is in the tree. Otherwise remember coordinates are normalized 0...1, not points or pixels: divide a tree frame by the screen size in points, or a screenshot position by the image size, take both from the same fresh look, and check the point with `hit` before tapping.
-- **Scripting on failures**: Add `--error-format json` (or `MANZANERO_ERROR_FORMAT=json`) to get a failure as one JSON object on stderr and branch on its fields, never on message text: `code` (`usage`, `ambiguous-or-missing-target`, `device-busy`, `device-quarantined`, …), `inputSent` (`none`, `possible`, `unknown`; anything but `none` means look before doing anything else), and `retry` (`safe`, `after-inspection`, `after-action`, `no`). Exit status: 0 success, 1 failure, 64 usage error, 124 a `wait` or `launch --wait-front` that timed out, 130 or 143 interrupted.
+- **Scripting on failures**: Add `--error-format json` (or `MANZANERO_ERROR_FORMAT=json`) to get a failure as one JSON object on stderr and branch on its fields, never on message text: `code` (`usage`, `ambiguous-or-missing-target`, `device-busy`, `device-quarantined`, …), `inputSent` (`none`, `possible`, `unknown`; anything but `none` means look before doing anything else), and `retry` (`safe`, `after-inspection`, `after-action`, `no`). Exit status: 0 success, 1 failure, 2 a crash found by `crashes --fail-on-crash`, 64 usage error, 124 a `wait` or `launch --wait-front` that timed out, 130 or 143 interrupted.
 - **Worried about a duplicated action after a failure**: Do not re-run an input step automatically. manzanero never repeats an input, because a second tap or keystroke on a screen that did change can do real harm. `device-quarantined` means an earlier input ended in an unknown state: inspect the simulator, then `manzanero clear-quarantine`.
 - **Simulator name refused**: The name matches several simulators (often the same device under two runtimes) or none. The refusal lists each match's runtime, state, and UUID; pass the UUID.
 - **Slider or picker is flaky**: Prefer `manzanero slider` for sliders. For wheel-style controls, drive with `swipe` or `gesture` and verify with a fresh tree.
@@ -408,7 +418,7 @@ For existing apps, grow accessibility coverage as part of the verification work.
 
 Before reporting success:
 
-- The manzanero version used for guidance is known. Current target: `v0.4.0`.
+- The manzanero version used for guidance is known. Current target: `v0.5.0`.
 - Every manzanero command names the simulator, with `--simulator "$UDID"` or `MANZANERO_SIMULATOR`.
 - Selector commands and gestures by element were preferred over coordinates; any coordinate was normalized and checked with `hit`.
 - No password or other secret appeared in a command line; secrets went through `--text-file`.
