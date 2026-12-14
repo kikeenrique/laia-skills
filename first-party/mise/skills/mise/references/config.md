@@ -71,7 +71,7 @@ Merge behavior:
 - `[tools]`: additive, with child values overriding matching tools.
 - `[env]`: additive, with child values overriding matching keys.
 - `[tasks]`: task definitions replace by task name. A metadata-only definition overlays an existing task instead of replacing its command.
-- `[settings]`: additive, with overrides.
+- `[settings]`: additive, with overrides. Since 2026.12.8 `aqua.registries` and `url_replacements` are combined across config files instead of replaced, so a project can add a registry or rule while keeping the global and system ones: the higher-precedence file's registries are searched first and its rules run first (its value wins for a key both set). `MISE_AQUA_REGISTRIES` / `MISE_URL_REPLACEMENTS` replace the combined value.
 
 ## Target File For Writes
 

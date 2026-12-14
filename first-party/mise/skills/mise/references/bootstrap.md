@@ -19,7 +19,7 @@ mise bootstrap
 mise bootstrap status
 ```
 
-- A dry run inspects state and prints proposed actions; hooks and the `bootstrap` task do not execute.
+- A dry run inspects state and prints proposed actions; hooks and the `bootstrap` task do not execute. Since 2026.12.8 it no longer stops at a `[bootstrap.files]` template whose secret is unavailable: it reports the file as not inspected and previews the rest (`mise bootstrap files apply --dry-run` too).
 - `--yes` skips confirmation prompts for unattended runs. As an agent, never add `--yes`, `--force-dotfiles`, `--prune-dotfiles`, `--force-restart`, or `mise bootstrap ssh apply --force` on your own: show the user the plan and let them approve those flags explicitly. Setting up pull mode (`mise bootstrap pull install`) hands a repository root on the host; do it only at the user's request.
 - Bootstrap is a sequence, not a transaction. If a later phase fails, earlier changes stay applied; fix and re-run.
 - Declarative parts converge, but hooks and `[tasks.bootstrap]` run on every apply, so make them idempotent.
@@ -150,7 +150,19 @@ mise bootstrap packages status --missing
 mise bootstrap packages apply --manager brew --dry-run
 mise bootstrap packages upgrade
 mise bootstrap packages prune --manager <plugin>
+mise bootstrap packages prune --manager apt --dry-run   # 2026.12.8: also dnf, pacman, aur
 ```
+
+`prune` (default `--manager brew`) keeps what the current config or any trusted config mise tracks declares; each config is read on its own, so a `state = "absent"` entry or `os` filter in one project does not remove a package another declares. Since 2026.12.8 it fails while a tracked config cannot be read (untrusted, does not parse — trust it, fix it, or add it to `ignored_config_paths`) and in safe mode.
+
+Since 2026.12.8 `prune` also takes `apt`, `dnf`, `pacman`, and `aur`. There it removes **every** package that is neither declared nor needed by one that stays, **including packages the user installed by hand** — hundreds on a desktop install. Always run `--dry-run` first, show the list, and let the user confirm; never add `--yes` on your own (without a terminal it fails unless `--yes` or the `yes` setting is on, as in CI).
+
+- Always kept: the package manager, `sudo`, `mise`, installed kernels, and what the distribution protects (apt essential/`required` packages and `APT::NeverAutoRemove`; dnf's release package and `/etc/dnf/protected.d`; pacman's `base` and the AUR helper). mise does not know what else the machine needs to boot or log in (boot loader, firmware, microcode, network tools): declare those first. Starting lists: `apt-mark showmanual`, `dnf repoquery --userinstalled`, `pacman -Qqen`.
+- `apt`: computed like `apt autoremove` with only the declared packages marked manual, simulated on a copy of apt's state (the preview needs no root); removal is one `apt-get remove`, which keeps configuration files.
+- `dnf`: members of a declared group (`"dnf:@core"`) stay; ostree hosts (Fedora Atomic) cannot be pruned.
+- `pacman` removes repository packages, `aur` foreign ones (`pacman -Qm`, including locally built packages); prune `aur` first. Packages declared under either prefix stay, as do those listed in the files of the global-only `system_packages.pacman_keep_files = ["/usr/share/omarchy/install/omarchy-base.packages"]` (one package or group per line, `#` comments; absolute or `~/` paths) — for a distribution that ships its own package list. Removal is one `pacman -R` (modified config files become `.pacsave`).
+
+A package named on the command line (`mise bootstrap packages upgrade apt:git`) does not take its version pin from `[bootstrap.packages]` (`macos-app` excepted); run `upgrade` without package arguments to apply pins. A tap formula that asks a question during a source build gets the terminal when there is one (2026.12.8); without one it usually cancels, and `--yes` does not answer it.
 
 ## Shell Activation
 
@@ -232,6 +244,7 @@ mise bootstrap macos launchd-daemons apply [--dry-run]
 ```
 
 - LaunchAgents and LaunchDaemons accept `low_priority_io = true` (throttle disk I/O only) and `abandon_process_group = true` (let background processes the job started outlive it) since 2026.12.1.
+- LaunchAgents and LaunchDaemons accept `start_on_mount = true` (2026.12.8; launchd `StartOnMount`), which starts the job every time a filesystem mounts (an SD card, but also disk images and network shares). launchd does not say which volume, so the program must check for the one it wants and exit otherwise.
 - **`restart_when` (2026.11.16)** on a LaunchAgent/LaunchDaemon, a `[bootstrap.services]` entry, or a systemd service: a check that must exit 0 before mise restarts, reloads, or stops a *running* service (e.g. wait until a CI runner has no job). Keys: `run` (required, `sh -c` as the user running mise), `timeout` (`"15m"`), `interval` (`"10s"`), `on_timeout` (`"fail"` or `"skip"`, which leaves the old definition running and warns). Other entries apply first; `--force-restart` on `mise bootstrap`, `bootstrap remote`, or a part's `apply` skips the checks. A notified reload/restart that did not happen stays pending for the next run.
 
 ```toml
@@ -263,6 +276,7 @@ stealth_mode = true
 
 - **macOS preferences moved (2026.11.8):** `dock`, `finder`, `keyboard`, `trackpad`, `defaults`, `defaults_entries`, and `login_items` now live under `[bootstrap.settings.macos]` with the same keys. The old `[bootstrap.macos.*]` spelling still works (the new one wins when both set a key), warns from 2027.5.0, and stops being read in 2028.5.0. Older mise ignores `[bootstrap.settings.macos]`, so keep the old spelling until every machine reading the config runs 2026.11.8+. `[bootstrap.macos.launchd.agents]` does not move.
 - `[bootstrap.settings.macos.login_items] apps = ["/Applications/Ghostty.app", "~/Applications/Example.app"]` (2026.10.9) declares Open-at-Login apps. It is additive by default; `exclusive = true` makes `apply` remove undeclared entries too. Applied with the macOS defaults.
+- Since 2026.12.8 string values under `[bootstrap.settings.macos.defaults]` and in `defaults_entries` are templates (nested arrays and tables too; no `exec()`), e.g. `location = "{{ env.HOME }}/Pictures/Screenshots"` under `[bootstrap.settings.macos.defaults."com.apple.screencapture"]`, so one config serves several users. Keys are not rendered, a value that fails to render warns and is skipped, and geometry strings such as `{{0, 0}, {800, 600}}` are kept as written (wrap any other literal `{{`, `{%`, `{#` in `{% raw %}…{% endraw %}`). Named settings such as `dock` are not templates. A preference container that cannot be written (a sandboxed app's) no longer stops the run: mise writes the rest, finishes `apply`/`mise bootstrap`, then exits with an error listing what it could not write — grant access, restart the terminal, run again.
 - For `defaults -currentHost` preferences, use an explicit entry with `host = "current"` (default `"any"`):
 
 ```toml

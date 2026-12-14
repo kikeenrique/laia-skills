@@ -64,10 +64,12 @@ mise r test
 mise run --all              # interactive selector across the whole monorepo
 mise run --multi            # checklist picker (2026.11.6): Space checks, / filters, Enter runs them as with :::
 mise run --no-global        # picker without global-config/~/.config/mise/tasks tasks; --global lists only them (2026.11.14, also with --all/--multi)
+mise run --global fmt       # 2026.12.8: the flags also pick which task a name means (and what completion offers); put them before the name
 mise tasks                  # task.ls_global = false (2026.11.16) hides global tasks here; --include-global shows them
 mise tasks -a               # --all (2026.10.15); `mise tasks list` is an alias for ls
 mise tasks deps --compact
 mise tasks validate
+mise tasks plan [--json] build       # experimental (2026.12.8): every task call a run would make; runs nothing
 mise --jobs 1 run test
 mise run --timeout 5m build
 mise run --tag lint                  # every task tagged lint (2026.11.2); also `mise tasks ls --tag lint`
@@ -82,6 +84,8 @@ mise tasks history --summary [--json]     # runs, failures, median duration per 
 - **Run report**: `--report-file <path>` (or `MISE_TASK_REPORT_FILE`) writes JSON when the run ends — passed, failed, Ctrl-C, or `--timeout` — with each task's `status` (`passed`, `failed`, `cancelled`, `skipped`, `cached`, `not_run`), `exit_code`, and timings; top-level `status` is `passed`/`failed`/`cancelled`/`timed_out`. Not with `--dry-run`.
 - **`--at REV`** checks the revision out into a temporary detached git worktree, runs the tasks there with that revision's config and tools, and removes it afterwards. Ignored files (`node_modules/`, `.env`) are absent; prepare them with `--at-setup 'cp -R "$MISE_RUN_AT_SOURCE/node_modules" .'`. It needs the main checkout trusted and never trusts the config at REV itself (always refused in paranoid mode). Since 2026.11.15 the worktree lives under mise's state directory (readable only by the user), config above the worktree does not apply, and REV's submodules are initialized only when the directory run from (or a parent in the repo) is trusted in the main checkout — never in paranoid mode.
 - **History**: each task run's arguments (redacted), duration, and outcome are kept per project under `$MISE_STATE_DIR/task-history/` (`task.history = false` stops recording; `task.history_limit`, default 20 per task). The median helps pick which checks are cheap enough to run. Since 2026.11.7 the same summary is the `history` field of `mise tasks info <task> --json` and of each task in `mise tasks ls --json` (`null` if never run), e.g. `.history | {median_ms, last_status}`. Since 2026.11.10 `mise tasks ls --json` also includes each task's `cache`, `lock`, and `skip_if`.
+- **Global scope** (2026.12.8): `mise run --global <task>` runs the global task even when the project has one of the same name; `mise run --no-global <task>` fails if the project has none. Only the name lookup changes (dependencies resolve as usual), and after the task name `--global` is an argument to the task. Handy as aliases: `alias mrp='mise run --no-global'`.
+- **Plan** (2026.12.8, needs `experimental = true`): `mise tasks plan <task> [args]… [::: <task> …]` takes what `mise run` takes and prints each call the run would make — the task, its `depends`, and the tasks its `run` starts — with `dir`, rendered `sources` (plus the files they match now), and `outputs`. Unlike `mise tasks deps` it knows the arguments, so `{{usage.*}}` templates are rendered. No task runs and no tool is installed, but config loads as usual (`[env]` and templates are evaluated). It does not check freshness: tasks the run would skip are listed too. `--json` gives `version` (`1`), `config_files`, `roots`, `tasks` (`id`, `name`, `args`, `env`, `phase`, `skipped`, `config_source`, `dir`, `sources`, `outputs`, `unresolved`), and `edges` (`from`, `to`, `kind` = `depends`/`depends_post`/`wait_for`/`run`); check that every `unresolved` list is empty before relying on the plan being complete.
 - **Task CRUD**: `mise tasks add` (`--env local`, `--global`, `--path` pick the file), `mise tasks set` (change fields), and `mise tasks rm` (2026.10.25) all take `--json` and `--dry-run`. Replacing an existing task with `tasks add` should pass `--force`; without it, it warns from 2027.5.0 and is refused from 2028.5.0.
 
 ## Output Style vs Verbosity
@@ -98,6 +102,8 @@ They combine: `--output prefix --quiet` keeps task-name prefixes while hiding mi
 task.output = "interleave"
 task.quiet = true
 ```
+
+The default style is chosen once per run, from the tasks named and their dependencies: `prefix` when they run in parallel, `interleave` for a single task. Tasks a `run` step starts (`{ task = ... }`, `{ tasks = [...] }`, `{ parallel = [...] }`) do not count, so `mise run ci` with `run = [{ tasks = ["lint", "test"] }]` prints their lines unlabelled and mixed. To label them, pass `--output prefix`, set `task.output = "prefix"`, or set `output = "prefix"` on `lint` and `test` (`output` on `ci` reaches only its own `parallel` scripts, not the named tasks it starts).
 
 `summary` (2026.11.2) holds each task's output until it ends, then prints `[test] passed in 2.1s` for a pass or everything it printed for a failure (last 64 KiB per task). It suits CI logs and coding agents — set `MISE_TASK_OUTPUT=summary` in an agent's environment. Long-running tasks (dev servers, watchers) print nothing until they exit; give them `output = "interleave"`.
 
@@ -210,7 +216,7 @@ run = [
 ]
 ```
 
-`{ parallel = [...] }` (2026.12.0) runs scripts in parallel without a task each; they share the task's dir, `env`, `tools`, `shell`, `secrets`, `usage`, sandbox, and `sources`/cache entry, are labeled `[check#1]`, are limited by `jobs`, and one failure stops the others (unless `--continue-on-error`). Task arguments without a `usage` spec are appended to the last plain script only, never to parallel ones:
+`{ parallel = [...] }` (2026.12.0) runs scripts in parallel without a task each; they share the task's dir, `env`, `tools`, `shell`, `secrets`, `usage`, sandbox, and `sources`/cache entry, are named `[check#1]` (the label is printed only in styles that label lines, such as `prefix`; see [Output Style vs Verbosity](#output-style-vs-verbosity)), are limited by `jobs`, and one failure stops the others (unless `--continue-on-error`). Task arguments without a `usage` spec are appended to the last plain script only, never to parallel ones:
 
 ```toml
 [tasks.check]
@@ -302,6 +308,20 @@ proxy = false                          # not HTTP
 Other keys: `command`, `container_port`, `ports`, `volumes`, `data_dir`, `runtime` (`auto`/`docker`/`podman`), `runtime_args`. Global providers support the postgres, cockroachdb, and nats presets and are managed with `mise daemons providers ls/start/stop/restart <name>`.
 
 Since 2026.12.4 mise uses a pitchfork already on `PATH` (or in an installed tool's bin dir) and installs the latest only when there is none, unless `[tools]` requests a version. A preset now gives up after 5 minutes of failing `ready_cmd` (set `ready_cmd = { run = "...", timeout = "15m" }`; providers use `ready_timeout = "15m"`); a custom daemon's check has no deadline unless given one. `mise daemons prune` also drops the PostgreSQL/CockroachDB database a shared provider created for a deleted checkout (not ones with an explicit `resource`; the provider must be running and, for PostgreSQL, have no client connected). In a monorepo, a daemon's `task` is named as `mise run` would in its project (`dev:core`, `//other/project:dev:core`).
+
+`main_checkout = true` (2026.12.8) on a daemon runs one instance for all of a repository's Git worktrees, in the main checkout — for a daemon too expensive to run per worktree, such as a database with a large restored dataset:
+
+```toml
+[daemons.postgres]
+preset = "postgres"
+version = "18"
+port = "auto"
+main_checkout = true        # linked worktrees use the main checkout's daemon: one process, port, data dir
+```
+
+In a linked worktree, `mise daemons start/stop/restart/status/logs` act on that shared daemon (so `stop` stops it for every worktree), the worktree gets the same variables (`PGPORT`, `DATABASE_URL`), and `depends`, a task's `daemons`, and `[daemon_groups]` name it as usual. The declaration that runs is the main checkout's (its `mise.local.toml` included): it must declare a daemon of the same name and its config must be trusted. `mise daemons prune` leaves it running; a worktree of a bare repository has no main checkout, so mise warns and runs the daemon per worktree. Keep each worktree's data apart yourself (database or key prefix), or use a shared provider, which does that.
+
+A daemon removed from config stays in `mise daemons ls` while pitchfork still knows it: stop it, run `mise daemons register`, then `pitchfork clean` (its data is kept).
 
 `mise run dev` starts and waits for the daemon, which keeps running after the task exits. Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
 
@@ -429,7 +449,7 @@ Since 2026.10.18 `run_windows = []` skips the task on Windows. Since 2026.12.6 `
 ## Troubleshooting
 
 - Use `mise tasks` to check discovery.
-- Use `mise tasks deps <task>` to inspect the task graph.
+- Use `mise tasks deps <task>` to inspect the task graph, or the experimental `mise tasks plan <task> [args]` (2026.12.8) to see what a run with those arguments would call.
 - Use `mise tasks validate` before committing larger task refactors.
 - Use `mise --jobs 1 run <task>` when parallel output hides the real failure; it forces `interleave`.
 - If output is confusing, set the style and verbosity separately: `mise run --output interleave --quiet <task>`.

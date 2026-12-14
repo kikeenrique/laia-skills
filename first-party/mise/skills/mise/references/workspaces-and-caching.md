@@ -147,6 +147,8 @@ Selection refinements (2026.12.1):
 
 Since 2026.12.3 every task in an `--affected` run gets `MISE_AFFECTED=1`, `MISE_AFFECTED_BASE`, and `MISE_AFFECTED_HEAD` (the revision names, e.g. `origin/main`, not hashes) so a tool can narrow work itself (`vitest run --changed="$MISE_AFFECTED_BASE"`). A narrowed run looks like a full one, so give such tasks `outputs = []` and `cache = { enabled = false }`.
 
+Since 2026.12.8 a matching task is also selected, whatever its project, when a task it `depends` on (directly or transitively) is affected — a test with `depends = ["//lib:build"]` runs after a change in `lib` — or when a changed file matches its `sources` (e.g. `../api/openapi.json`). Only files Git reports as changed match, so follow a generated or ignored file by listing its generating task in `depends`; `affected_ignore` files, attributed lockfiles and root manifests, and `sources` that use task arguments do not count. This selects the task and its dependents only, not the rest of its project; a config root with no manifest or `[monorepo.projects]` entry is not a project, but its tasks are selected the same way. In `--affected-json` such a task has an empty `projects` list and `reasons` (`changed-source`, `affected-dependency`, `changed-path`, `global-path`); `--affected-explain` prints the same.
+
 Normal task dependencies expand after selection, so a selected task can still pull a prerequisite from an unchanged project.
 
 ## Upstream Dependencies
@@ -157,3 +159,15 @@ Inside a workspace, a `^` prefix in `depends` refers to the same task in upstrea
 [monorepo.task_defaults.build]
 depends = ["^build"]
 ```
+
+### Upstream Sources
+
+A lockfile records a workspace member by path, not content, so listing `uv.lock`, `bun.lock`, or `Cargo.lock` in `sources` does not make a task stale when an upstream member's code changes: `--affected` selects the task and the up-to-date check then skips it. Since 2026.12.8 a `^` prefix on a `sources` glob applies it to every upstream project (direct and transitive); it needs `monorepo_root = true`:
+
+```toml
+[tasks.test]
+run = "uv run --frozen pytest"
+sources = ["src/**", "tests/**", "pyproject.toml", "../../uv.lock", "^src/**", "!^src/**/*_test.py"]
+```
+
+With upstream projects `packages/store` and `packages/model`, `^src/**` stands for `../store/src/**` and `../model/src/**` (`mise tasks info <task>` shows the expanded list). `!^` excludes from every upstream project and, like other exclusions, applies to the entries before it. Add entries such as `^lib/**` or `^pyproject.toml` for other layouts; one that matches nothing adds nothing. A project with no upstream projects drops its `^` entries (so templates and root task defaults can use them; if nothing is left in `sources` the task runs every time), and a change in which projects are upstream reruns the task. Not valid in `task_config.global_inputs` or `task_config.input_groups`.

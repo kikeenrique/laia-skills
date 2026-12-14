@@ -39,6 +39,13 @@ Since 2026.10.19 `lockfile_mode` defaults to `generate`: lockfile writes (includ
 
 Full lock runs drop top-level tools the active config no longer declares. For a shared lockfile (e.g. `mise lock --global` used by profiles that configure different tools), set `lockfile_auto_prune = false` to keep unreferenced entries.
 
+Since 2026.12.8:
+
+- `lockfile_idiomatic_version_files = false` (`MISE_LOCKFILE_IDIOMATIC_VERSION_FILES`; default `true`) leaves tools whose version comes from an idiomatic version file (`.nvmrc`, `rust-toolchain.toml`, …) out of `mise.lock` — for when that file is the only pin and a dependency bot updates it. mise then neither writes nor reads their entries, `locked` mode does not require one, and a full `mise lock` removes existing entries (while `lockfile_auto_prune` is on). Tools in `mise.toml` are locked as usual.
+- `lockfile_platforms` in a project config (or `MISE_LOCKFILE_PLATFORMS`) replaces the lockfile's platforms: unlisted ones are removed on regeneration. Set only in global or system config it is a personal default that adds its platforms to a project lockfile and keeps the ones already recorded.
+- A tool whose version does not change keeps its locked URL and checksum even when the publisher rebuilt that version (as python-build-standalone does); to take the newer build, remove the tool's entry from `mise.lock` and run `mise lock`.
+- `mise lock` and `mise lock --check` honor `--quiet` (2026.12.7): routine status is hidden; errors, exit codes, `--json`, and dry-run plans are unchanged.
+
 Monorepos can use one root lockfile with `[monorepo] lockfile = true`. Per-subproject lockfiles start warning in mise 2026.12.0 and the unset default flips to root lockfiles in 2027.6.0.
 
 Commit:
@@ -124,7 +131,7 @@ mise trust --worktrees # same path in every checkout of the repo (2026.11.15)
 MISE_SAFE=1 mise lock --bump --dry-run --json
 ```
 
-Safe mode **refuses** template `exec()`/`read_file()`/`read_json|yaml|toml()`/`get_env()` (and the file-inspecting filters and tests), task execution, tool `postinstall` and `install_env`, spm `install_command`, S3 requests, and asdf plugin scripts or plugin installation. It **ignores** shell and install hooks, project `[env]`/env directives/`[shell_alias]`, project `[settings]`, project `[deps]`, project lazy tools and `path:` versions, a project `[tool_alias]` redirecting a globally declared tool, project `[bootstrap]` and `[dotfiles]`, `watch_files` hooks, and `_.source` everywhere. Since 2026.10.19 project templates also see an empty `env`, and hosts a project config names (`api_url`, download URLs) get none of your forge tokens or netrc credentials, so private forges set only in project config cannot be reached. Since 2026.11.15 it also skips env files found by searching (relative `env_file`, `find_up`/glob `_.file`, even `~/.env`), project `[oci]`, and a project's packslip `trust = "vendor"`, and remote task sources of project config must be pinned (`git::` URL with a commit sha, or `oci::` with a digest). Since 2026.11.16 it also skips remote `task_config.includes` of project config, project task files resolving outside the project (via `~`, absolute paths, `..`, or links; `mise lock` then prunes nothing), and the usage-spec files of project tasks; and the host-credential rule covers monorepo subprojects' and tasks' `tools` too. Since 2026.12.3 it ignores a project's `[skills]`, and since 2026.12.6 honors packslip `trusted_root` only from global/system config. It loads otherwise-untrusted config without prompting, since those features are off. Operator-owned global and system config still applies.
+Safe mode **refuses** template `exec()`/`read_file()`/`read_json|yaml|toml()`/`get_env()` (and the file-inspecting filters and tests), task execution, tool `postinstall` and `install_env`, spm `install_command`, S3 requests, and asdf plugin scripts or plugin installation. It **ignores** shell and install hooks, project `[env]`/env directives/`[shell_alias]`, project `[settings]`, project `[deps]`, project lazy tools and `path:` versions, a project `[tool_alias]` redirecting a globally declared tool, project `[bootstrap]` and `[dotfiles]`, `watch_files` hooks, and `_.source` everywhere. Since 2026.10.19 project templates also see an empty `env`, and hosts a project config names (`api_url`, download URLs) get none of your forge tokens or netrc credentials, so private forges set only in project config cannot be reached. Since 2026.11.15 it also skips env files found by searching (relative `env_file`, `find_up`/glob `_.file`, even `~/.env`), project `[oci]`, and a project's packslip `trust = "vendor"`, and remote task sources of project config must be pinned (`git::` URL with a commit sha, or `oci::` with a digest). Since 2026.11.16 it also skips remote `task_config.includes` of project config, project task files resolving outside the project (via `~`, absolute paths, `..`, or links; `mise lock` then prunes nothing), and the usage-spec files of project tasks; and the host-credential rule covers monorepo subprojects' and tasks' `tools` too. Since 2026.12.3 it ignores a project's `[skills]`, and since 2026.12.6 honors packslip `trusted_root` only from global/system config. Since 2026.12.8 one project setting does apply: a `minimum_release_age` that waits at least as long as global/system config (or `MISE_MINIMUM_RELEASE_AGE`, or the 24h default); a shorter project value, and a per-tool `minimum_release_age` option that would shorten the wait, are ignored (use `--minimum-release-age` for one command). It loads otherwise-untrusted config without prompting, since those features are off. Operator-owned global and system config still applies.
 
 Safe mode is not an OS sandbox and does not make a command read-only.
 
@@ -187,6 +194,8 @@ minimum_release_age = "1d"
 Precedence: `--minimum-release-age` CLI flag > per-tool option > global setting. Exclusions accept backend wildcards (`npm:*`), shorthands, or full IDs, and merge across config files.
 
 It only affects fuzzy resolution (`node@24`, `latest`); explicit pins bypass it, and already-installed fuzzy matches stay eligible. This pairs well with lockfiles: the delay postpones adoption, then `mise.lock` records the vetted version and URLs. `npm:` and `pipx:` also forward the cutoff into transitive dependency resolution.
+
+Since 2026.12.7 Node.js releases are dated by when they were published, not by the build date in `index.json` (which for a security release can be days earlier, so a 48h delay could admit a release hours after it came out): for releases listed within 30 days of the cutoff mise reads the `Last-Modified` of `SHASUMS256.txt` on `node.mirror_url`, and falls back to the listed date (warning at install) when that cannot be read. Exact and locked versions are unaffected.
 
 For higher assurance, `paranoid = true` (global-only; `MISE_PARANOID=1`) turns on every protection. Since 2026.10.14 it also takes a list of categories (`MISE_PARANOID=config,env_files`; unknown names error):
 
@@ -285,7 +294,7 @@ mise deps install npm --explain
 mise deps add npm:react
 ```
 
-`[deps] disable = ["npm"]` turns a provider off; providers also accept `depends`, `timeout`, and `dir`. Since 2026.12.6, in an activated shell mise also warns at the next prompt when an auto provider's `sources` change (e.g. after `git pull`), and the `bundler` provider is stale whenever the project's Ruby changes (since 2026.12.1). Auto providers run before `mise x` and `mise run`; keep this explicit because dependency installs can execute package-manager code and affect task latency.
+`[deps] disable = ["npm"]` turns a provider off; providers also accept `depends`, `timeout`, and `dir`. Since 2026.12.6, in an activated shell mise also warns at the next prompt when an auto provider's `sources` change (e.g. after `git pull`), and the `bundler` provider is stale whenever the project's Ruby changes (since 2026.12.1). `status.deps_stale_reminder = "1h"` (2026.12.8; `MISE_STATUS_DEPS_STALE_REMINDER`, default `0s` = never) repeats that warning at the first prompt after each interval until `mise deps` runs; it does nothing when `status.show_deps_stale` is `false`. Auto providers run before `mise x` and `mise run`; keep this explicit because dependency installs can execute package-manager code and affect task latency.
 
 ## Monorepos
 
@@ -336,3 +345,18 @@ run = "test -f {{ vars.openssl_include | quote }}/ssl.h"
 ```
 
 Since 2026.10.17 `run`, `description`, and `hint` render as templates (`vars`, `env`, …; `quote` paths in `run`). A `depends` dependency that ends `fail`, `error`, `skipped`, or `blocked` blocks its dependents; `blocked` alone does not fail the run. An unknown name or a cycle in `depends` is an error and no check runs.
+
+### Provisioning A Sandbox For A Coding Agent
+
+Review the checkout's mise config first (`CI=1` and `--yes` can auto-trust it, even for an install preview). Then, with a committed lockfile that covers the sandbox platform, chain the steps so a failed install is not masked (omit `--locked` without a lockfile):
+
+```bash
+mise install --locked --include-lazy &&
+  mise install --locked --include-lazy --monorepo &&   # configured monorepos only, from the root
+  mise doctor --json &&
+  mise doctor project --json
+```
+
+- Declare every tool the sandbox needs in `[tools]`: `--include-task-tools` installs task-only tools, but they can resolve without a lockfile entry even with `--locked`. A global override file can replace a project pin and is exempt from `--locked`.
+- `mise install --dry-run-code` previews pending installs (status 1 means work needed or failure); `mise doctor --json` reports missing installs; neither proves an executable works, and `--locked` checks downloads, not files already installed. Declare `[doctor.checks]` for the expected executable and version.
+- For a damaged install prefer a clean sandbox or a fresh install directory over a forced reinstall. `mise reshim` fixes stale shims, not missing binaries, and `mise prune` should not be run automatically on a shared store.
