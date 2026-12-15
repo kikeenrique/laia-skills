@@ -2,18 +2,18 @@ Reason: Defer xctrace to the xctrace skill; Xcode 27 hang thresholds
 Date: 2026-10-28
 
 diff --git a/SKILL.md b/SKILL.md
-index 338800d..b00c744 100644
+index 3bc4dc8..00f90aa 100644
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -1,6 +1,6 @@
  ---
  name: debugging-instruments
--description: "Debug iOS apps and profile performance using LLDB, the interactive Memory Graph Debugger, and Instruments. Use for crashes, retain-cycle inspection, memory growth, hangs, build failures, and CPU, memory, energy, or network profiling."
-+description: "Debug iOS apps with LLDB, the interactive Memory Graph Debugger, Thread Sanitizer, and the Instruments app: crashes, retain-cycle inspection, memory growth, data races, hangs reproduced while debugging, build failures, and choosing an Instruments template for CPU, memory, energy, or network profiling in the Instruments GUI. For xctrace on the command line (recording, reading .trace or .atrc files, hang triage), use the xctrace skill instead; for SwiftUI-specific trace analysis (SwiftUI update lane, cause graph), use swiftui-expert-skill."
+-description: "Debug Apple apps and profile local performance using LLDB, the interactive Memory Graph Debugger, and Instruments. Use when diagnosing crashes, hangs, build failures, retain cycles, or CPU, memory, energy, Core AI, and network profiles."
++description: "Debug Apple apps and profile local performance using LLDB, the interactive Memory Graph Debugger, and the Instruments app. Use when diagnosing crashes, hangs, build failures, retain cycles, or CPU, memory, energy, Core AI, and network profiles. For xctrace on the command line (recording, reading .trace or .atrc files, hang triage), use the xctrace skill instead; for SwiftUI-specific trace analysis (SwiftUI update lane, cause graph), use swiftui-expert-skill."
  ---
  
  # Debugging and Instruments
-@@ -144,10 +144,14 @@ leaks MyApp.memgraph
+@@ -151,10 +151,14 @@ leaks MyApp.memgraph
  
  ### Identifying Main Thread Hangs
  
@@ -32,17 +32,17 @@ index 338800d..b00c744 100644
  
  - **Thread Checker** (Xcode Diagnostics): warns about non-main-thread UI calls
  - **Thread Performance Checker**: reports priority inversions while debugging
-@@ -241,6 +245,8 @@ Build settings to inspect first:
+@@ -255,6 +259,8 @@ isolate a slow interval and repeat the same interaction after the change.
  
  ### xctrace CLI for CI Profiling
  
 +> For xctrace on Xcode 27 (`toc`, `show`, `triage --style hangs`, `.atrc`, `symbolicate`), prefer the xctrace skill; `show` beats `export --xpath`.
 +
- ```bash
- # Record a trace from the command line
- xcrun xctrace record --device "My iPhone" \
+ In [Xcode 27](https://sosumi.ai/documentation/xcode-release-notes/xcode-27-release-notes),
+ run `xcrun xctrace record --template "Time Profiler" --show-recording-options`
+ to inspect the JSON without recording. Supply edited settings with
 diff --git a/references/instruments-guide.md b/references/instruments-guide.md
-index 73465ef..621e8c2 100644
+index d69bdcf..bb8d831 100644
 --- a/references/instruments-guide.md
 +++ b/references/instruments-guide.md
 @@ -165,7 +165,7 @@ redraws, or identity churn in lists.
@@ -63,14 +63,12 @@ index 73465ef..621e8c2 100644
  ### Recording
  
  ```bash
-@@ -337,9 +339,7 @@ func fetchUser(id: String) async throws -> User {
- 
- On iOS 27, signposts emitted through a retained
- `MetricManager.logHandle(category:)` are reported in the daily
--`MetricReport` as `MetricResult.signpostInterval`. See the `metrickit` skill
--for the current custom-signpost pattern and the isolated iOS 26 compatibility
--path.
-+`MetricReport` as `MetricResult.signpostInterval`.
+@@ -339,7 +341,7 @@ On iOS 27+, create a log with the static `MetricManager.logHandle(category:)`
+ and use `mxSignpost` for resource measurements in `MetricResult.signpostInterval`.
+ Keep `OSSignposter` for ordinary local timing. For StateReporting, inspect
+ transitions and volatile metadata in Points of Interest. Use stable metadata
+-for production segmentation. See `metrickit` for reporting and iOS 26 support.
++for production segmentation.
  
  ## Automation and CI Integration
  
