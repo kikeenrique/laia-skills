@@ -1,0 +1,16 @@
+Reason: audit 2026-11 decision: exempt only non-interactive hidden elements
+Date: 2026-12-14
+
+diff --git a/SKILL.md b/SKILL.md
+index ad467f3..1ff8f89 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -172,7 +172,7 @@ Custom `UIView`/`NSView` subclasses that handle user interaction must be exposed
+ ### Exempt elements
+ 
+ Do not flag any of the following:
+-- Elements explicitly hidden: `.accessibilityHidden(true)`, `isAccessibilityElement = false`, `setAccessibilityElement(false)`
++- Non-interactive elements explicitly hidden: `.accessibilityHidden(true)`, `isAccessibilityElement = false`, `setAccessibilityElement(false)`. A hidden button, link, text field, toggle, slider or other control, or a hidden view with a tap gesture or accessibility action, is not exempt: flag it as a control VoiceOver users cannot reach.
+ - Decorative images: `Image(decorative:)`, `UIImageView` with `isAccessibilityElement = false`
+ - Disabled controls: `.disabled(true)`, `isEnabled = false`
+ - Standard framework controls with text content (`Button("Save")`, `UIButton` with title, `NSButton` with title) — these are accessible by default
