@@ -52,7 +52,7 @@ Five reviewers each read one batch; their reports (kept untracked in `tmp/prompt
 
 **Open decisions** (owner):
 
-- **Hidden interactive elements.** `accessibility-voiceover-specialist` exempts every `.accessibilityHidden(true)` element from its audit; `ios-accessibility` calls hiding an interactive one an anti-pattern. Both are upstream text. The suggested patch limits the exemption to non-interactive elements.
+- ~~**Hidden interactive elements.** `accessibility-voiceover-specialist` exempts every `.accessibilityHidden(true)` element from its audit; `ios-accessibility` calls hiding an interactive one an anti-pattern.~~ Resolved 2026-12-15: the owner chose the suggested patch (`patches/accessibility-voiceover-specialist/0003`), so only non-interactive hidden elements are exempt and a hidden control is reported.
 - ~~The `axe` fork is missing our `describe-ui`-as-data line.~~ Resolved 2026-11-15: `axe` now installs from AXe v2.0.4, and the rewritten `patches/axe/` carries the line.
 
 **Flags (no edit):** `swift-concurrency`'s default `Task { @concurrent in … MainActor.run }` pattern is
