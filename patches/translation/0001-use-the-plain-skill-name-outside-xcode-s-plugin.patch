@@ -1,0 +1,14 @@
+Reason: use the plain skill name outside Xcode's plugin
+Date: 2026-12-16
+
+diff --git a/SKILL.md b/SKILL.md
+index e952034..514e391 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-description: "Translate strings in Xcode String Catalogs (.xcstrings files). Prefer to use the `xcode-integration:translation-coordinator` skill for task-coordination. Use this skill when translating individual strings or working with String Catalogs. Should only be activated when translating a single string or a small batch of known string keys. The `translation-coordinator` skill should be used for anything else."
++description: "Translate strings in Xcode String Catalogs (.xcstrings files). Prefer to use the `translation-coordinator` skill for task-coordination. Use this skill when translating individual strings or working with String Catalogs. Should only be activated when translating a single string or a small batch of known string keys. The `translation-coordinator` skill should be used for anything else."
+ displayName: "Translate Strings"
+ sfSymbolName: translate
+ name: translation
