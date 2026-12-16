@@ -28,11 +28,11 @@ If a command option matters, verify with `mise <subcommand> --help` because mise
 | User need | Read |
 | --- | --- |
 | Install mise, activate shells, or get a project started | [getting-started.md](references/getting-started.md) |
-| Choose between `mise activate`, shims, `mise exec`, `mise env`, and `mise run` | [activation.md](references/activation.md) |
+| Choose between `mise activate`, shims, `mise exec`, `mise env`, and `mise run`; shell completions for tools (`[completions]`) | [activation.md](references/activation.md) |
 | Edit `mise.toml`, config precedence, local files, global `config.override.toml`, config environments, `mise config explain`, or the `mise lsp` editor server | [config.md](references/config.md) |
-| Manage tool versions, backends, registry tools, upgrades and pruning, vulnerability checks (`mise audit`), tool auto-updates, agent skills (`[skills]`, `mise skills`), Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
+| Manage tool versions, backends, registry tools, upgrades and pruning, upgrade pull requests (`mise upgrade --pr`), vulnerability checks (`mise audit`), SBOMs (`mise sbom`), tool auto-updates, agent skills (`[skills]`, `mise skills`), Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
 | Add env vars, dotenv loading, templates, prompted `[vars]`, or exported env output | [environments.md](references/environments.md) |
-| Define, run, debug, or optimize `mise run` tasks, including monorepo targets, `[daemons]`, and fnox task secrets | [tasks.md](references/tasks.md) |
+| Define, run, debug, or optimize `mise run` tasks, including monorepo targets, retries, shards, version matrices, runs over SSH (`mise run --on`), `[daemons]`, and fnox task secrets | [tasks.md](references/tasks.md) |
 | Cache task artifacts, infer a workspace graph, or run only affected projects | [workspaces-and-caching.md](references/workspaces-and-caching.md) |
 | Set up a whole machine: OS packages, shell activation, repos, services, macOS defaults | [bootstrap.md](references/bootstrap.md) |
 | Track, link, copy, template, merge, group, or sync dotfiles | [dotfiles.md](references/dotfiles.md) |

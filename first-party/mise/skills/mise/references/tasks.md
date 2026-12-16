@@ -54,7 +54,7 @@ Lua file tasks (`#!/usr/bin/env lua`) use `--MISE` and `--USAGE` comment headers
 
 Keep `#USAGE` lines in one block (only `#USAGE`, `#MISE`, and empty `#` lines); since 2026.12.5 a `#USAGE` line after a blank line, other comment, or code is ignored with a warning, so declare all subcommands there, above their functions.
 
-Trust (2026.11.16): for a project task, listing, completion, `--help`, `mise tasks info/deps/validate` read the files a usage spec `include`s (or an `output`'s `schema file=`) only once the project is trusted, never in safe mode; `mise run` still reads them. Shell completion never prompts for trust and leaves out commands in a `file` script's `#USAGE` spec (`complete run=`, `choices env=`) until the project (in paranoid mode, the script itself) is trusted.
+Trust (2026.11.16): for a project task, listing, completion, `--help`, `mise tasks info/deps/validate` read the files a usage spec `include`s (or an `output`'s `schema file=`) only once the project is trusted, never in safe mode; `mise run` still reads them. Shell completion never prompts for trust and leaves out commands in a `file` script's `#USAGE` spec (`complete run=`, `choices env=`) until the project (in paranoid mode, the script itself) is trusted. Since 2026.12.9 a config file trusted only because `mise use` or `mise set` wrote it does not make the project trusted for templated task files or ones listing `secrets` (run `mise trust`), and for an untrusted project mise fetches an HTTP(S) remote task file without the netrc login (`git::` files use Git's own credentials).
 
 ## Run Tasks
 
@@ -76,12 +76,16 @@ mise run --tag lint                  # every task tagged lint (2026.11.2); also 
 mise run --report-file report.json test   # JSON result per task (2026.11.2)
 mise run --at main test              # run at another git revision (2026.11.2)
 mise tasks history --summary [--json]     # runs, failures, median duration per task (2026.11.3)
+mise run --retry 2 test              # experimental (2026.12.9): rerun a failed task's commands, see Retry, Shard, Matrix
+mise run --shard 2/4 test            # experimental (2026.12.10): one slice of the task's `shard` files
+mise run --matrix node=20,22 test    # experimental (2026.12.9): once per tool version; put it before the task name
+mise run --on devbox build           # experimental (2026.12.10): run the commands on another machine over SSH
 ```
 
 `mise run` activates tools and env vars from mise config before executing.
 
 - **Tags**: `tags = "lint"` or `tags = ["test", "slow"]` on a task (`#MISE tags=[...]` in file tasks; templates add theirs). `--tag` with no task name picks from every task; with a name or pattern it keeps matching tagged tasks and fails when none match. Repeat `--tag` for OR. Put it before the task name; in a monorepo add a pattern such as `'//...:**'`. `mise tasks ls --json` includes `tags`.
-- **Run report**: `--report-file <path>` (or `MISE_TASK_REPORT_FILE`) writes JSON when the run ends — passed, failed, Ctrl-C, or `--timeout` — with each task's `status` (`passed`, `failed`, `cancelled`, `skipped`, `cached`, `not_run`), `exit_code`, and timings; top-level `status` is `passed`/`failed`/`cancelled`/`timed_out`. Not with `--dry-run`.
+- **Run report**: `--report-file <path>` (or `MISE_TASK_REPORT_FILE`) writes JSON when the run ends — passed, failed, Ctrl-C, or `--timeout` — with each task's `status` (`passed`, `failed`, `cancelled`, `skipped`, `cached`, `not_run`, and since 2026.12.9 `flaky` for a task that failed and then passed on a retry), `exit_code`, and timings; top-level `status` is `passed`/`failed`/`cancelled`/`timed_out`. Not with `--dry-run`. Since 2026.12.9 each task also has `lock_wait_ms` (time spent waiting for its `lock`, included in `duration_ms`; `0` when it did not wait, `null` when it never started) and `attempts` (how many times its commands started; `null` for a skipped or cached task); a matrix cell has a `matrix` object such as `{ "node": "20" }`.
 - **`--at REV`** checks the revision out into a temporary detached git worktree, runs the tasks there with that revision's config and tools, and removes it afterwards. Ignored files (`node_modules/`, `.env`) are absent; prepare them with `--at-setup 'cp -R "$MISE_RUN_AT_SOURCE/node_modules" .'`. It needs the main checkout trusted and never trusts the config at REV itself (always refused in paranoid mode). Since 2026.11.15 the worktree lives under mise's state directory (readable only by the user), config above the worktree does not apply, and REV's submodules are initialized only when the directory run from (or a parent in the repo) is trusted in the main checkout — never in paranoid mode.
 - **History**: each task run's arguments (redacted), duration, and outcome are kept per project under `$MISE_STATE_DIR/task-history/` (`task.history = false` stops recording; `task.history_limit`, default 20 per task). The median helps pick which checks are cheap enough to run. Since 2026.11.7 the same summary is the `history` field of `mise tasks info <task> --json` and of each task in `mise tasks ls --json` (`null` if never run), e.g. `.history | {median_ms, last_status}`. Since 2026.11.10 `mise tasks ls --json` also includes each task's `cache`, `lock`, and `skip_if`.
 - **Global scope** (2026.12.8): `mise run --global <task>` runs the global task even when the project has one of the same name; `mise run --no-global <task>` fails if the project has none. Only the name lookup changes (dependencies resolve as usual), and after the task name `--global` is an argument to the task. Handy as aliases: `alias mrp='mise run --no-global'`.
@@ -122,6 +126,16 @@ cascade = true    # also apply to descendant config roots
 ```
 
 A task's own `shell` wins. When the shell is PowerShell, mise passes `-NoProfile` so a profile cannot shadow the task's tools; `windows_powershell_no_profile = false` opts out.
+
+`shell = "mise"` (2026.12.10, needs `experimental = true`) runs the script with mise's built-in shell (`deno_task_shell`), so one sh-style script works on Windows, macOS, and Linux without bash. Set it on a task, in `[task_config]`, as `#MISE shell="mise"` in a file task, or for one run with `mise run --shell mise build`; the value is exactly `mise`, and the `*_default_inline_shell_args` settings do not accept it.
+
+```toml
+[tasks.build]
+shell = "mise"
+run = "rm -rf dist && mkdir -p dist && FOO=1 cargo build && cp target/*.wasm dist"
+```
+
+It is a subset of `sh`: `;`, `&&`, `||`, `&`, pipes, one redirect per command, `NAME=value`, `export`, `$NAME`, `$(...)`, globs, subshells, `set -e`, `set -o pipefail`, and its own `cat`, `cd`, `cp -r`, `echo`, `head -n`, `mkdir -p`, `mv`, `pwd`, `rm -rf`, `sleep`, `test`, `xargs`. Anything else (`ls`, `grep`, `sed`, `touch`) must be a program on `PATH`. `if`/`case`/`for`/`while`, here-documents, `$$`/`$#`/`$*`, and two redirects on one command are parse errors; `${NAME}` and `${NAME:-default}` stay literal text (write `$NAME`), `$@`/`$1` are not set (arguments are appended to the script), and `$((…))` and `name() {…}` do not work. Use `shell = "bash -c"`, a shebang, or a file task for scripts that need those.
 
 ## Dependencies
 
@@ -237,6 +251,40 @@ tools.node = "22"
 run = "npm test"
 ```
 
+`enable_tools = ["shellcheck"]` on a task (2026.12.10) runs it with only those tools of `[tools]` on `PATH` (plus its own `tools`, its matrix tools, and `mise run --tool`), and only they enter its cache key, so a new version of a tool the task does not use leaves its cached result valid. Name tools as `[tools]` does (`shellcheck` does not match `aqua:koalaman/shellcheck`; mise warns on a name that matches none), list a runtime another backend needs (`node` for `npm:prettier`), and keep the versions in another file than the one defining the task (a `conf.d` file, `.tool-versions`), because the defining file is part of the key. It does not apply to dependencies, and a tool reachable through shims or the inherited `PATH` can still run.
+
+## Retry, Shard, Matrix
+
+All three are experimental (`experimental = true` or `MISE_EXPERIMENTAL=1`).
+
+```toml
+[tasks.test]
+run = "cargo test"
+retry = 2                                   # 2026.12.9: up to 3 attempts in all
+
+[tasks.e2e]
+shard = ["tests/**/*_test.py", "!tests/fixtures/**"]   # 2026.12.10: patterns like `sources`
+run = "pytest $MISE_SHARD_FILES"
+
+[tasks.unit]
+run = "npm test"
+matrix = { node = ["20", "22", "24"] }      # 2026.12.9: one run (cell) per combination of tool versions
+```
+
+- **`retry`**: each attempt reruns every command from the first with the same env, secrets, and `lock`; `timeout` applies per attempt, `mise run --timeout` to all of them. A task that fails then passes is `flaky`: it counts as passed, mise prints which attempt passed and lists flaky tasks at the end. `mise run --retry N` replaces every task's `retry` for one run (`--retry 0` turns retries off). Not retried: a task stopped by Ctrl-C, `--timeout`, or another task's failure; an `interactive` task; and a task whose `run` starts other tasks (those retry by their own `retry`).
+- **`shard`**: `mise run --shard K/N test` gives the task its slice in `MISE_SHARD_FILES` (one path per line, relative to the task's dir) and `MISE_SHARD` (`2/4`). Files are sorted by path and dealt out in turn, so every CI job computes the same slices (not balanced by duration). An empty slice skips the task; patterns matching no file at all fail the run. Tasks without `shard` (dependencies included) run in full in every shard. A shard run ignores source freshness and the artifact cache. It composes with `--affected`. An unquoted `$MISE_SHARD_FILES` also splits on spaces: for such paths use `printf '%s\n' "$MISE_SHARD_FILES" | tr '\n' '\0' | xargs -0 pytest`. Without `--shard` the variable is unset and the task runs as usual.
+- **`matrix`**: cells run as separate tasks (parallel up to `--jobs`, labelled `[unit node@20]`), each with the task's tools and the cell's versions in place; versions are requests as in `[tools]` and missing ones are installed first. Each cell gets `MISE_TASK_MATRIX` (`node@20 pnpm@9`) and its own cache entry; cells share the working directory, so name written files per cell or use `--jobs 1`. Dependencies run once, before any cell. `mise run --matrix node=22 unit` reruns one cell, replaces the listed versions, or gives a task without `matrix` one (repeat the flag for more tools; it applies to the named tasks, not their dependencies). `mise run --matrix-json unit` prints `{"include":[{"node":"20"},…]}` for GitHub Actions' `strategy.matrix`, each job then running `mise run --matrix node=${{ matrix.node }} unit`. In a template, a task's `matrix` replaces the template's.
+
+## Remote Execution
+
+Experimental (2026.12.10, `experimental = true`): `mise run --on <host> build` runs the task's commands on another machine over SSH. `<host>` is a `[bootstrap.remote.hosts]` inventory name or an SSH destination (`ci@build.example.com`); the local machine must be Linux or macOS, the host a POSIX system (no Windows).
+
+- mise sends only the files the task's `sources` select, the loaded project config files and their `mise.lock`, and the direct dependencies' declared `outputs`, into a temporary directory removed when the run ends; it brings back the task's declared `outputs` (replacing them locally). Every task of the run, dependencies included, needs `sources`; a file the task reads but does not declare is missing on the host.
+- The host's mise (uploaded for the run unless the inventory host sets `install_mise` and friends) installs the project's tools there, honoring the lockfile, and runs `[deps]` providers from the sent files. Global-config tools are not available.
+- The shell environment is not sent, except variables named in `cache.env`; `[env]` and templates are rendered on the host; secrets and `pass_through_env` are not forwarded.
+- Freshness, the artifact cache, `skip_if`, and `confirm` are checked locally first, so an up-to-date or cached task opens no connection; a result from the host is not stored in the artifact cache. On a host with another OS or architecture mise warns once: the outputs that come back are the host's.
+- Refused before connecting: tasks with `raw`, `interactive`, `secrets`, `matrix`, `daemons`, or a `run` entry that starts tasks or `parallel` scripts (make them dependencies); global tasks or sources outside the project; a dependency given env (`depends = ["MODE=release build"]`); and `--raw`, `--secrets`, `--shell`, `--tool`, and the `--allow-*`/`--deny-*` flags. `--dry-run` connects to nothing.
+
 ## Daemons
 
 Experimental (`experimental = true`, and [pitchfork](https://pitchfork.jdx.dev/) must be installed). `[daemons]` declares long-running processes — service presets such as PostgreSQL or Redis, a `run` command, or an existing `task` — and a task can require them:
@@ -323,7 +371,7 @@ In a linked worktree, `mise daemons start/stop/restart/status/logs` act on that 
 
 A daemon removed from config stays in `mise daemons ls` while pitchfork still knows it: stop it, run `mise daemons register`, then `pitchfork clean` (its data is kept).
 
-`mise run dev` starts and waits for the daemon, which keeps running after the task exits. Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
+`mise run dev` starts and waits for the daemon, which keeps running after the task exits. A task with `daemons` and no `run` only starts them (`[tasks."db:start"] daemons = ["postgres", "redis"]`; `mise tasks validate` accepts it since 2026.12.10). Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
 
 ## Incremental Tasks
 
@@ -342,7 +390,7 @@ If a dependency with `sources` reruns because its inputs changed, dependent task
 
 Source exclusions use the same `!` convention as gitignore and watchexec. Entries are evaluated in order, so later positive entries can re-include a path. Escape a literal leading bang as `"\\!important.txt"` in TOML.
 
-The entry `!@gitignore` (2026.11.10) drops what git ignores from the entries before it; later entries can re-include, e.g. `sources = ["pkg/**", "!@gitignore", "pkg/dist/**"]`. It reads the repo's `.gitignore` files and `.git/info/exclude`, not the global `core.excludesFile`; tracked files stay sources, and outside a git work tree it excludes nothing. mise still walks ignored directories, so add `!**/node_modules/**` for large ones.
+The entry `!@gitignore` (2026.11.10) drops what git ignores from the entries before it; later entries can re-include, e.g. `sources = ["pkg/**", "!@gitignore", "pkg/dist/**"]`. It reads the repo's `.gitignore` files and `.git/info/exclude`, not the global `core.excludesFile`; tracked files stay sources, and outside a git work tree it excludes nothing. Since 2026.12.10 mise does not walk into a directory git ignores when no positive entry follows `!@gitignore`, so `["**/*.png", "!@gitignore"]` stays fast next to a large `node_modules`; with a positive entry after it (or on older mise) ignored directories are still walked, so add `!**/node_modules/**` for large ones.
 
 `{{ task_source_files(only_changed=true) }}` narrows a run to sources written since mise last considered the task up to date — useful for linters. A failing run does not advance the baseline, and the filter never narrows to nothing.
 

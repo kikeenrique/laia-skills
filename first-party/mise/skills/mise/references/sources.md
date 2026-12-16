@@ -30,6 +30,11 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Task Caching: https://mise.jdx.dev/tasks/caching.html
 - Remote Cache Protocol: https://mise.jdx.dev/tasks/remote-cache-protocol.html
 - Monorepo Tasks: https://mise.jdx.dev/tasks/monorepo.html
+- Matrix Runs: https://mise.jdx.dev/tasks/matrix.html
+- Remote Task Execution: https://mise.jdx.dev/tasks/remote-execution.html
+- Built-in Task Shell: https://mise.jdx.dev/tasks/builtin-shell.html
+- Tool Options: https://mise.jdx.dev/dev-tools/tool-options.html
+- Agents, the built-in `mise` skill, and docs as Markdown (`llms.txt`): https://mise.jdx.dev/agents.html
 - Bootstrap: https://mise.jdx.dev/bootstrap.html
 - Set Up A Machine: https://mise.jdx.dev/bootstrap/setup.html
 - Remote Bootstrap: https://mise.jdx.dev/bootstrap/remote.html
@@ -74,6 +79,7 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - `mise lock`: https://mise.jdx.dev/cli/lock.html
 - `mise packslip`: https://mise.jdx.dev/cli/packslip.html
 - `mise skills`: https://mise.jdx.dev/cli/skills.html
+- `mise sbom`: https://mise.jdx.dev/cli/sbom.html
 - `mise trust`: https://mise.jdx.dev/cli/trust.html
 
 Prefer CLI help for installed-version truth:

@@ -30,7 +30,7 @@ cache = { enabled = true, env = ["NODE_ENV"] }
 
 ### Key Composition
 
-The key covers source contents, the task definition and arguments, resolved task environment, the values of variables named in `cache.env`, `cache.command_inputs` output, resolved tool versions, dependency artifact keys, and OS/arch. Ambient env vars are ignored unless named in `cache.env`.
+The key covers source contents, the task definition and arguments, resolved task environment, the values of variables named in `cache.env`, `cache.command_inputs` output, resolved tool versions, dependency artifact keys, and OS/arch. Ambient env vars are ignored unless named in `cache.env`. Since 2026.12.10 the key also holds a digest of each tool's options (`postinstall`, `install_env`, backend options such as `uvx_args`), so changing one reruns the task; options that only choose the version (`minimum_release_age`, `prerelease`, `version_order`), `os`, `depends`, `bump`, `skills`, `auto_update`, uninstall commands, and credentials such as `headers` are left out. A task's `enable_tools` (see [tasks.md](tasks.md)) keys it on only the tools it names.
 
 - `cache.command_inputs = ["node --version"]` runs before lookup and hashes command text plus stdout/stderr. Commands must be fast, deterministic, side-effect free.
 - `pass_through_env` (or `task_config.global_pass_through_env`) passes a value to the task **without** affecting the key — use it for short-lived credentials, never for anything that changes outputs.
@@ -142,7 +142,7 @@ Selection refinements (2026.12.1):
 - A changed file a project's config `include`s selects only the projects that include it (and nested ones).
 - `[monorepo] affected_ignore = ["README.md", "LICENSE", "**/docs/**/*.md"]` (globs like `sources`, relative to the root) lists changed files that select no project; a file also in `task_config.global_inputs` still selects everything.
 - A root workspace manifest that no project owns (`Cargo.toml`, `pyproject.toml`, `go.work`/`go.work.sum`, `package.json`/`pnpm-workspace.yaml`/`aube-workspace.yaml`) selects only that provider's projects (reason `workspace manifest`).
-- `uv.lock` and `Cargo.lock` changes, like `pnpm-lock.yaml`, select only the members depending on a changed entry; if the change cannot be attributed, every project of that ecosystem is selected. Since 2026.12.6 freshness also ignores other members' lock changes for uv member tasks.
+- `uv.lock` and `Cargo.lock` changes, like `pnpm-lock.yaml`, select only the members depending on a changed entry; if the change cannot be attributed, every project of that ecosystem is selected. Since 2026.12.6 freshness also ignores other members' lock changes for uv member tasks. When pnpm 11+ writes `pnpm-lock.yaml` as two YAML documents (2026.12.10), a change to the first one (pnpm itself and config dependencies) selects every Node project.
 - `--affected-json` lists each task's transitive `dependencies` with their projects, so CI can restore caches or skip jobs another task already covers (empty with `--skip-deps`).
 
 Since 2026.12.3 every task in an `--affected` run gets `MISE_AFFECTED=1`, `MISE_AFFECTED_BASE`, and `MISE_AFFECTED_HEAD` (the revision names, e.g. `origin/main`, not hashes) so a tool can narrow work itself (`vitest run --changed="$MISE_AFFECTED_BASE"`). A narrowed run looks like a full one, so give such tasks `outputs = []` and `cache = { enabled = false }`.
