@@ -78,19 +78,25 @@ struct CheckCommand: ParsableCommand {
                          rows: pluginUpdates.map { [$0.plugin, $0.installed, $0.available] })
                 ui.info("Update with `/plugin update <plugin>` in Claude Code (refresh with `/plugin marketplace update` first).")
             }
-            if !xcodeGaps.isEmpty {
+            let missing = xcodeGaps.filter { !$0.maybeFinal }
+            if !missing.isEmpty {
                 ui.table(headers: ["Xcode without a skills snapshot", "Build", "Mirror", "Newest snapshot"],
-                         rows: xcodeGaps.map { [
+                         rows: missing.map { [
                              "\($0.xcode.version)\($0.xcode.isBeta ? " beta" : "") (\($0.xcode.app))",
                              $0.xcode.build, $0.source, $0.newestSnapshot ?? "—",
                          ] })
                 ui.info("Snapshot each with `DEVELOPER_DIR=<app>/Contents/Developer mise run xcode-skills:snapshot` "
                     + "(add `-- --release` for a final release), oldest first. The mirror must be pushed before its pin moves.")
             }
+            for gap in xcodeGaps where gap.maybeFinal {
+                ui.info("Xcode \(gap.xcode.version) (\(gap.xcode.build)) has only a pre-release snapshot in \(gap.source), "
+                    + "and \(gap.xcode.app) looks like the final release. If it is, run "
+                    + "`DEVELOPER_DIR=<app>/Contents/Developer mise run xcode-skills:snapshot -- --release`.")
+            }
         }
 
         if exitCode, statuses.contains(where: { $0.state == .outdated }) || !drifted.isEmpty || !renames.isEmpty
-            || !xcodeGaps.isEmpty {
+            || xcodeGaps.contains(where: { !$0.maybeFinal }) {
             throw ExitCode(1)
         }
     }

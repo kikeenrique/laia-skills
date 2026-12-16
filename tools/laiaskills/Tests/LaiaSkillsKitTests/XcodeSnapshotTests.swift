@@ -17,12 +17,12 @@ import LaiaSkillsTestSupport
         try fixture.write("\(path)/Contents/Resources/LicenseInfo.plist", plist(["licenseType": license]))
     }
 
-    private func mirror(_ fixture: Fixture, snapshots: [(version: String, build: String)]) throws {
+    private func mirror(_ fixture: Fixture, snapshots: [(version: String, build: String)], prerelease: Bool = false) throws {
         try fixture.mkdir("repo/mirror")
         try fixture.git("init", "--quiet", in: "repo/mirror")
         for snapshot in snapshots {
             try fixture.write("repo/mirror/snapshot.json",
-                              "{\"xcode\": {\"version\": \"\(snapshot.version)\", \"build\": \"\(snapshot.build)\"}, \"skills\": []}")
+                              "{\"xcode\": {\"version\": \"\(snapshot.version)\", \"build\": \"\(snapshot.build)\", \"prerelease\": \(prerelease)}, \"skills\": []}")
             try fixture.git("add", ".", in: "repo/mirror")
             try fixture.git("commit", "--quiet", "-m", snapshot.build, in: "repo/mirror")
         }
@@ -55,6 +55,32 @@ import LaiaSkillsTestSupport
         #expect(gaps.map(\.xcode.build) == ["27B52", "27C47"])
         #expect(gaps.first?.newestSnapshot == "27.2 (27B48)")
         #expect(gaps.first?.source == "mirror")
+    }
+
+    @Test func hintsAtFinalReleaseOfABuildSnapshottedAsPrerelease() throws {
+        let fixture = try Fixture()
+        try mirror(fixture, snapshots: [("27.3", "27C47")], prerelease: true)
+        func gaps(_ app: String, license: String = "GM") -> [XcodeSnapshotGap] {
+            XcodeSnapshots.gaps(mirror: "mirror", directory: fixture.url("repo/mirror"),
+                                installs: [XcodeInstall(app: app, version: "27.3", build: "27C47", licenseType: license)])
+        }
+        #expect(gaps("/a/Xcode-27.3.0.app").map(\.maybeFinal) == [true])
+        #expect(gaps("/a/Xcode-27.3.0-Release.Candidate.app").isEmpty)
+        #expect(gaps("/a/Xcode_27.3_RC2.app").isEmpty)
+        #expect(gaps("/a/Xcode-beta.app").isEmpty)
+        #expect(gaps("/a/Xcode.app", license: "Beta").isEmpty)
+
+        // Once the release is snapshotted too, nothing is left to report.
+        try mirror(fixture, snapshots: [("27.3", "27C47")])
+        #expect(gaps("/a/Xcode-27.3.0.app").isEmpty)
+    }
+
+    @Test func prefersTheFinalAppWhenItSharesTheRCsBuild() throws {
+        let fixture = try Fixture()
+        try xcode(fixture, "apps/Xcode-27.3.0-Release.Candidate.app", version: "27.3", build: "27C47")
+        try xcode(fixture, "apps/Xcode-27.3.0.app", version: "27.3", build: "27C47")
+        let installs = XcodeSnapshots.installed(in: [fixture.url("apps")])
+        #expect(installs.map { URL(fileURLWithPath: $0.app).lastPathComponent } == ["Xcode-27.3.0.app"])
     }
 
     @Test func onlySourcesWithSnapshotJSONAreMirrors() throws {

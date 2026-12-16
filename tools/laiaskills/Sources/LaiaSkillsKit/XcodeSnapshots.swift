@@ -9,6 +9,15 @@ public struct XcodeInstall: Codable, Sendable, Equatable {
     public let licenseType: String?
 
     public var isBeta: Bool { licenseType != "GM" }
+
+    /// The app's file name says beta or release candidate, as Xcodes.app's names do
+    /// (`Xcode-27.3.0-Release.Candidate.app`).
+    var isNamedPrerelease: Bool {
+        let name = URL(fileURLWithPath: app).deletingPathExtension().lastPathComponent.lowercased()
+        return name.split { !$0.isLetter && !$0.isNumber }.contains { word in
+            word.hasPrefix("beta") || word == "candidate" || (word.hasPrefix("rc") && word.dropFirst(2).allSatisfy(\.isNumber))
+        }
+    }
 }
 
 /// An installed Xcode whose skills a snapshot mirror does not hold yet.
@@ -18,6 +27,9 @@ public struct XcodeSnapshotGap: Codable, Sendable, Equatable {
     public let xcode: XcodeInstall
     /// Version and build of the newest snapshot in the mirror, e.g. `27.2 (27B52)`.
     public let newestSnapshot: String?
+    /// The build has a snapshot, but only as a pre-release, and the app's name suggests this is the final
+    /// release. A hint: an RC and the final release built from it can't be told apart from their contents.
+    public let maybeFinal: Bool
 }
 
 /// Mirrors of the skills Xcode ships (a source with a top-level `snapshot.json` naming `xcode.build`,
@@ -38,22 +50,26 @@ public enum XcodeSnapshots {
 
     /// Installs with no snapshot of their build in the mirror (any branch or remote ref), newer than or
     /// as new as the newest snapshot: an older Xcode kept around for another project is not reported.
+    /// Also installs that may be the final release of a build snapshotted only as a pre-release (`maybeFinal`).
     static func gaps(mirror: String, directory: URL, installs: [XcodeInstall]) -> [XcodeSnapshotGap] {
         let snapshots = history(of: directory)
         let builds = Set(snapshots.map(\.build))
+        let finalBuilds = Set(snapshots.filter { !$0.prerelease }.map(\.build))
         let newest = snapshots.compactMap { snapshot in ReleaseVersion(tag: snapshot.version).map { ($0, snapshot) } }
             .max { $0.0 < $1.0 }
         return installs.filter { install in
-            guard !builds.contains(install.build) else { return false }
+            if builds.contains(install.build),
+               finalBuilds.contains(install.build) || install.isBeta || install.isNamedPrerelease { return false }
             guard let newest, let version = ReleaseVersion(tag: install.version) else { return true }
             return !(version < newest.0)
         }
         .map { XcodeSnapshotGap(source: mirror, xcode: $0,
-                                newestSnapshot: newest.map { "\($0.1.version) (\($0.1.build))" }) }
+                                newestSnapshot: newest.map { "\($0.1.version) (\($0.1.build))" },
+                                maybeFinal: builds.contains($0.build)) }
     }
 
     /// Every snapshot ever committed to the mirror, read from `snapshot.json` in each commit that changed it.
-    static func history(of directory: URL) -> [(version: String, build: String)] {
+    static func history(of directory: URL) -> [(version: String, build: String, prerelease: Bool)] {
         let git = Git(directory)
         guard let commits = git.attempt("log", "--all", "--format=%H", "--", "snapshot.json") else { return [] }
         return commits.split(separator: "\n").compactMap { commit in
@@ -67,11 +83,11 @@ public enum XcodeSnapshots {
         return xcode(in: data)?.build
     }
 
-    private static func xcode(in data: Data) -> (version: String, build: String)? {
+    private static func xcode(in data: Data) -> (version: String, build: String, prerelease: Bool)? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let xcode = json["xcode"] as? [String: Any],
               let version = xcode["version"] as? String, let build = xcode["build"] as? String else { return nil }
-        return (version, build)
+        return (version, build, xcode["prerelease"] as? Bool ?? false)
     }
 
     // MARK: Installed Xcodes
@@ -100,7 +116,9 @@ public enum XcodeSnapshots {
         apps += extra
 
         var seen = Set<String>()
-        return apps.compactMap(read).filter { seen.insert($0.build).inserted }
+        // When an RC and the final release share a build, keep the one not named as a pre-release.
+        let found = apps.compactMap(read)
+        return (found.filter { !$0.isNamedPrerelease } + found.filter(\.isNamedPrerelease)).filter { seen.insert($0.build).inserted }
             .sorted { ($0.version, $0.build) < ($1.version, $1.build) }
     }
 
