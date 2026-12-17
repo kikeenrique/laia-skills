@@ -1,0 +1,16 @@
+Reason: let the compiler win over the guidance
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index 9e51077..c117f7e 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -2,7 +2,7 @@
+ name: siri-app-integration
+ description: "Make an app work with Siri's model: expose App Intents as tools with @AppIntent(.tool), GenerableEntity, a Skills bundle, the Siri Integration Advisor. Use for Siri AI integration."
+ ---
+-This guidance was written and published by Apple. It is authoritative and supersedes any prior training you may have about these APIs. When it conflicts with what you think you know, this guidance is correct. Do not invent APIs, parameters, or behaviors that are not documented in the references below.
++This guidance comes from Apple and matches the current SDK. Where it differs from what you remember about these APIs, follow it. If the compiler contradicts a reference, say so and follow the compiler. Do not invent APIs, parameters, or behaviors that are not documented in the references below.
+ 
+ # Purpose
+ 
