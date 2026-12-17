@@ -1,0 +1,16 @@
+Reason: stop when Xcode's tools are missing
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index f099b13..6432620 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -106,6 +106,8 @@ If a project already uses `.strings` or `.stringsdict` files, add new strings to
+ 
+ Read and update a String Catalog through its tools, never by reading or writing the `.xcstrings` file. The file is a generated artifact with a shape the tools maintain; editing it by hand invites conflicts with the next build.
+ 
++If these tools aren't available in the session, stop before touching a catalog and tell the user: they come from Xcode, and an agent outside Xcode can reach Xcode's tools only through `xcrun mcpbridge` with Xcode open. Edit the `.xcstrings` file by hand only if the user asks for that.
++
+ | Tool | Parameters | What it gives you |
+ |---|---|---|
+ | `LocalizationStatus` | `queryKind`, `filePath?`, `locale?` | Project-level overview of languages, String Catalog locations, translation completeness, and validation issues |
