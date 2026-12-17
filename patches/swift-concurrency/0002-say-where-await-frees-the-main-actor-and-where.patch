@@ -1,0 +1,34 @@
+Reason: say where await frees the main actor and where it does not
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index a6e203a..bbf22de 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -11,7 +11,7 @@ Before proposing a fix:
+ 1. Analyze `Package.swift` or `.pbxproj` to determine Swift language mode, strict concurrency level, default isolation, and upcoming features. Do this always, not only for migration work.
+ 2. Capture the exact diagnostic and offending symbol.
+ 3. Determine the isolation boundary: `@MainActor`, custom actor, actor instance isolation, or `nonisolated`.
+-4. Confirm whether the code is UI-bound or intended to run off the main actor. When spawning unstructured tasks, inspect the synchronous prefix (everything before the first `await`): when the result updates the UI, a plain `Task { }` that inherits the main actor is the default, because `await` doesn't block it. Use `Task { @concurrent in ... }` when the task never touches main-actor state, or when measured main-actor contention delays its start. Put heavy work in an `@concurrent` function. This overrides the stronger rule in `references/`. A trivial non-main line (for example, `print`) followed by main-actor work in the same prefix is not a reason to use `@concurrent`. For delayed retries, timers, and backoff tasks, separate the waiting from the UI mutation. The sleep often belongs off the main actor even when the final state update belongs on it.
++4. Confirm whether the code is UI-bound or intended to run off the main actor. When spawning unstructured tasks, inspect the synchronous prefix (everything before the first `await`): when the result updates the UI, a plain `Task { }` that inherits the main actor is the default: the main actor is free while the task is suspended. `await` alone doesn't move work off it: with `NonisolatedNonsendingByDefault`, a `nonisolated` async function runs on the caller's actor. Use `Task { @concurrent in ... }` when the task never touches main-actor state, or when measured main-actor contention delays its start. Put heavy work in an `@concurrent` function. This overrides the stronger rule in `references/`. A trivial non-main line (for example, `print`) followed by main-actor work in the same prefix is not a reason to use `@concurrent`. For delayed retries, timers, and backoff tasks, separate the waiting from the UI mutation. The sleep often belongs off the main actor even when the final state update belongs on it.
+ 
+ Project settings that change concurrency behavior:
+ 
+@@ -97,7 +97,7 @@ Prefer changes that preserve behavior while satisfying data-race safety:
+ ```swift
+ Task {
+     do {
+-        let data = try await fetchData()   // suspends; doesn't block the main actor
++        let data = try await fetchData()   // main actor is free while the network is awaited; mark slow decoding @concurrent
+         updateUI(with: data)
+     } catch {
+         show(error)
+@@ -126,7 +126,7 @@ Match a `Task`'s entry isolation to the work it does, starting with its synchron
+ - If nothing in the whole task needs `@MainActor`, use `Task { @concurrent in ... }`. If it ends in a UI update, a plain `Task { }` is fine unless profiling shows its start is delayed.
+ 
+ ```swift
+-// ✅ Ends in a UI update: inherit the main actor, which is free during the await
++// ✅ Ends in a UI update: inherit the main actor, which is free while the other domain works
+ Task {
+     await hopToOtherIsolationDomain()
+     updateUI()
