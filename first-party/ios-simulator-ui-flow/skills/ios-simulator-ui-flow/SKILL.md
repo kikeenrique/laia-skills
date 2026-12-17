@@ -26,11 +26,9 @@ Build, deploy, drive, and verify an iOS app in Simulator. This skill is verified
 - A project-local artifact directory such as `tmp/` for screenshots, trees, logs, and video. Create it with `mkdir -p tmp` when needed.
 - `jq` helps to read a full tree, which is tens of kilobytes of JSON.
 
-On Xcode 27, disable Device Hub **Resize Mode** before automating. With it enabled, taps and drags can report a successful send while the touches are silently dropped.
-
 ## Capture Project Facts
 
-Keep these values in the session and reuse them. Resolve deterministic facts from the project before asking the user.
+Note these values and reuse them. Many agents run each command in a fresh shell, where variables set earlier are gone: set the ones a command needs in that same command, or write the value itself. Resolve deterministic facts from the project before asking the user.
 
 ```bash
 APP_NAME="<display-name>"
@@ -54,7 +52,7 @@ xcodebuild -list -json
 
 When a target simulator is named, resolve that device rather than blindly using the first booted simulator. If the same device exists under multiple runtimes, prefer the latest runtime unless the user specified otherwise. `manzanero devices --simulators --name "$TARGET_SIM"` lists exactly that name with each runtime, state, and UUID; the full listing is long, so narrow it rather than reading it whole.
 
-Every manzanero device command takes the target as `--simulator "$UDID"`. `export MANZANERO_SIMULATOR="$UDID"` supplies it for the rest of the session; an explicit `--simulator` always wins. A name works too when exactly one simulator has it, but a shared name is refused, so prefer the UUID.
+Every manzanero device command takes the target as `--simulator "$UDID"`. `export MANZANERO_SIMULATOR="$UDID"` supplies it for the commands of the same shell only; an explicit `--simulator` always wins. A name works too when exactly one simulator has it, but a shared name is refused, so prefer the UUID.
 
 ## 1. Simulator Setup
 
@@ -157,14 +155,14 @@ xcrun simctl spawn "$UDID" log stream \
   --predicate 'process == "<app-name>" OR subsystem == "<bundle-id>"' \
   --level debug \
   > tmp/simulator.log 2>&1 &
-LOG_PID=$!
+echo $! > tmp/simulator-log.pid
 ```
 
-Stop and inspect after the flow:
+Stop and inspect after the flow. A debug-level log is large, so search it rather than reading it whole:
 
 ```bash
-kill "$LOG_PID" 2>/dev/null
-cat tmp/simulator.log
+kill "$(cat tmp/simulator-log.pid)"
+grep -iE 'error|fault|crash' tmp/simulator.log | tail -50
 ```
 
 For a bounded read without a background job, `manzanero logs --bundle "$BUNDLE_ID" --last 120 --simulator "$UDID"` reads the app's last two minutes of persisted entries, and `manzanero last-crash --bundle "$BUNDLE_ID" --simulator "$UDID"` returns its newest crash report, symbolicated (see their `--help`). The Mac writes a simulator's crash report late: about two seconds after the crash usually, but 9 to 26 seconds for the first crash of a freshly built app, so a `last-crash` that answers `found: false` right after a crash is asked again after a wait.
@@ -377,9 +375,14 @@ Without a duration, `record` runs until it gets SIGINT or SIGTERM, which stop it
 
 ```bash
 manzanero record tmp/flow.mp4 --simulator "$UDID" &
-REC_PID=$!
-# … drive the flow …
-kill -INT "$REC_PID"; wait "$REC_PID"
+echo $! > tmp/record.pid
+```
+
+Drive the flow, then stop the recording. The movie is complete once the process has exited:
+
+```bash
+kill -TERM "$(cat tmp/record.pid)"
+for _ in {1..60}; do kill -0 "$(cat tmp/record.pid)" 2>/dev/null || break; sleep 0.5; done
 ```
 
 Stop it with SIGINT or SIGTERM, never SIGKILL. `record tmp/flow.mp4 20` records a fixed 1–300 seconds instead; a fixed recording that is interrupted also keeps what it captured. The output path must be new and end in `.mp4`; h264 is the default codec, `hevc` the other. On an iPhone Duo or another multi-display simulator, `--display` picks the screen.
@@ -405,7 +408,7 @@ For existing apps, grow accessibility coverage as part of the verification work.
 - **Empty tree right after `simctl boot`**: The simulator's accessibility service can take several seconds after boot to answer. Wait and read the tree again before looking for a modal.
 - **Element not found**: Read a fresh tree and confirm the identifier/label exists. If the tree says `truncated: true`, read it with `--max-nodes 2048`; if the row is virtualized, use `scroll --search`; otherwise add a stable accessibility identifier to the app.
 - **Selector refused**: The message says why: not visible, another element answers at its centre (something covers it; `hit` at that point shows what), several matches (`--trait`, `--index`, or a narrower selector), or no match. Fix the cause rather than tapping the frame.
-- **Input sent but state does not change**: `wait` for the expected condition instead of re-sending; confirm the target with a fresh tree; on Xcode 27, check Device Hub **Resize Mode** first.
+- **Input sent but state does not change**: `wait` for the expected condition instead of re-sending; confirm the target with a fresh tree; if Device Hub's **Resize Mode** is on, turn it off and try again (it swallowed touches in an Xcode 27 beta).
 - **Coordinate taps miss**: Use a gesture by element instead when the target is in the tree. Otherwise remember coordinates are normalized 0...1, not points or pixels: divide a tree frame by the screen size in points, or a screenshot position by the image size, take both from the same fresh look, and check the point with `hit` before tapping.
 - **Scripting on failures**: Add `--error-format json` (or `MANZANERO_ERROR_FORMAT=json`) to get a failure as one JSON object on stderr and branch on its fields, never on message text: `code` (`usage`, `ambiguous-or-missing-target`, `device-busy`, `device-quarantined`, …), `inputSent` (`none`, `possible`, `unknown`; anything but `none` means look before doing anything else), and `retry` (`safe`, `after-inspection`, `after-action`, `no`). Exit status: 0 success, 1 failure, 2 a crash found by `crashes --fail-on-crash`, 64 usage error, 124 a `wait` or `launch --wait-front` that timed out, 130 or 143 interrupted.
 - **Worried about a duplicated action after a failure**: Do not re-run an input step automatically. manzanero never repeats an input, because a second tap or keystroke on a screen that did change can do real harm. `device-quarantined` means an earlier input ended in an unknown state: inspect the simulator, then `manzanero clear-quarantine`.
