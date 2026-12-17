@@ -1,0 +1,36 @@
+Reason: delegate only when the work splits and stop when Xcode's tools are missing
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index f8bf05d..bd2ffdb 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -8,7 +8,9 @@ user-invocable: false
+ # Localization Coordinator
+ 
+ Orchestrate the translation of an Xcode project by preparing it, surveying what is left, fetching untranslated strings, and delegating translation work to sub-agents. Access String Catalogs **only** through the tools below—never write .xcstrings files directly.
+-Never translate strings directly. Instead, fetch the context that sub-agents need to succeed as translators.
++Delegate batches to sub-agents, and fetch the context they need to succeed as translators. When everything fits in one batch for one locale, use the `translation` skill directly.
++
++If these tools aren't available in the session, stop before touching a catalog and tell the user: they come from Xcode, and an agent outside Xcode can reach Xcode's tools only through `xcrun mcpbridge` with Xcode open. Edit the `.xcstrings` file by hand only if the user asks for that.
+ 
+ ## Quick Reference
+ 
+@@ -202,14 +204,14 @@ Asking for `translation.` keys in the source locale is an error, not an empty re
+ 
+ # Critical Rules
+ 
+-1. **Always delegate translation work to sub-agents**. Never write a translation yourself.
++1. **Delegate when the work splits**: more than one batch of 30 strings, or more than one locale. Otherwise follow the `translation` skill directly, its style-guide step included.
+ 2. **Use only String Catalog tools** to access .xcstrings files. Never read or write them directly.
+ 3. **Complete the entire task**—continue until all requested strings are translated.
+ 4. **Use typographically correct quotes and apostrophes** for the target language (e.g., „...“ for German, «...» for French). All curly quotes must be escaped (e.g., \\u201E...\\u201C for German „...“), as well as apostrophes (e.g. \\u2019 for curly apostrophe). Write non-breaking spaces as \\u00A0. NEVER XML-escape the ampersand: write a literal `&`, NOT `&amp;`. The same goes for all other HTML/XML entities — never write `&lt;`, `&gt;`, `&quot;`, or `&apos;`; write the literal `<`, `>`, `"`, `'` characters instead. The String Catalog stores Unicode text, not XML, so any `&amp;` would ship verbatim into the app. Other non-ascii characters do not need extra escaping either.
+-5. Do NOT skip strings to save time, even when there are hundreds of strings. Don't skip work or cut corners to save time—rather, focus on accuracy and completeness.
++5. Cover every requested string, even when there are hundreds, and report any that were left out.
+ 6. Forward keys into sub-agents **exactly** as you have received them from the StringCatalogRead tool. Escaped strings with \\uXXXX sequences might lose one level of escaping during transit. Keep them double-escaped them so the sub-agent receives the original form.
+ 7. **Locale identifiers:** If the user provides an explicit locale code, pass it through verbatim to tool calls and to sub-agents — do not normalize, canonicalize, or swap separators (e.g., if told `pt_BR`, use `pt_BR`; if told `zh-TW`, use `zh-TW`). If the user only names a language/region in prose (e.g., "Brazilian Portuguese", "Traditional Chinese"), derive a BCP 47 identifier with hyphens (`pt-BR`, `zh-Hant`) rather than underscores. The explicit-code rule always wins over the BCP 47 default.
+-8. **Every sub-agent prompt tells the sub-agent to read its target locale's style guide** before the first string. This includes sub-agents you start later to fix issues. Never read, summarize, or excerpt the style guide yourself.
++8. **Every sub-agent prompt tells the sub-agent to read its target locale's style guide** before the first string. This includes sub-agents you start later to fix issues. When delegating, don't read, summarize, or excerpt the style guide yourself.
+ 
+ ### Examples
+ 
