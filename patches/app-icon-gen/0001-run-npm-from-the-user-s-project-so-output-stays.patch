@@ -1,0 +1,25 @@
+Reason: run npm from the user's project so output stays out of the skill folder
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index 2c6ee93..daeb297 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -23,13 +23,14 @@ Keep the user's platform labels in `target_platforms` when supplied. For source
+ 
+ - Write the current spec at `<delivery>/tmp/work/spec.json` with layers ordered bottom to top. Keep candidates, masks, comparisons and repairs under `tmp/work/`.
+ - Preserve the selected source or concept as one root `<delivery-name>.origin.png` or `.origin.svg` when applicable. Keep it out of the bundle. Replace it only when the selected source changes.
+-- Use Node.js 22+ from the directory containing this skill's `SKILL.md`. Install locked dependencies with `npm --prefix scripts ci` when needed. Use absolute paths for inputs and outputs.
++- Use Node.js 22+. Stay in the user's project and give npm the absolute path of this skill's `scripts` folder. Install locked dependencies with `npm --prefix "$skill/scripts" ci` when needed. Use absolute paths for inputs and outputs. The reference files shorten the folder to `--prefix scripts`: write the absolute path there too, so `${PWD}` stays the user's project.
+ 
+ ```sh
++skill="/absolute/path/to/app-icon-gen"   # the folder that holds this SKILL.md
+ delivery="/absolute/path/to/my-icon"
+ # Prepare tmp/work/spec.json and any selected origin first.
+-npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
+-npm --prefix scripts run verify -- --out "$delivery"
++npm --prefix "$skill/scripts" run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
++npm --prefix "$skill/scripts" run verify -- --out "$delivery"
+ ```
+ 
+ For reference work, add `--reference "/absolute/path/to/reference.png"` to the verification command. Normalize only when canvas, size or mask differs from the preview.
