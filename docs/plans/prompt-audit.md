@@ -1,9 +1,40 @@
 # Prompt audit of the Claude Code configuration
 
-Status: **second audit done 2026-11-10**; the first was 2026-10-08. Each looked for instructions that
-no longer fit the model, the repo, or each other, using the `/claude-api prompt-audit` method. Every
-high- and medium-confidence finding is fixed, except the three under *Open decisions*. The rest are
+Status: **third audit done 2026-12-17**; the earlier ones were 2026-10-08 and 2026-11-10. Each looked for
+instructions that no longer fit the model, the repo, or each other, using the `/claude-api prompt-audit`
+method. Every high- and medium-confidence finding is fixed and no decision is open. The rest are
 flags for the next audit. Re-run the audit at the next model release or after a large skill upgrade.
+
+## Third audit (2026-12-17)
+
+**Target:** Claude Opus 5.5, as before. A focused pass over what was new or rewritten since 2026-11-10:
+`ios-simulator-ui-flow` (now on manzanero), `manzanero`, `app-icon-gen`, `app-icon-template-creator`,
+`foundation-models-specialist`, `localization`, `macos-touch-gestures`, `siri-app-integration`,
+`siri-evaluations`, `translation`, `translation-coordinator`, the patches rebuilt on 2026-12-11 to
+2026-12-15, and the `swift-concurrency` style flag.
+
+**Coverage:** every `SKILL.md` was read in full, and so were the `foundation-models-specialist` references
+and three of the Siri ones. The other references were only searched for known patterns; the translation
+style guides were not checked. The rebuilt patches for `accessibility-sufficient-contrast-specialist`,
+`app-intents-whats-new-27`, `building-document-based-swiftui-applications`, `modernize-tests` and
+`swiftui-whats-new-27` were not re-read.
+
+**Done** (5 high, 6 medium):
+
+| # | What | Where |
+|---|---|---|
+| H1, M5 | `ios-simulator-ui-flow` kept process ids and the target simulator in shell variables, which Claude Code loses between commands, so the log stream and the recording were never stopped. Process ids now go to files. The Device Hub Resize Mode step, inherited from AXe and an Xcode 27 beta, is now a troubleshooting hint | `3f116bb` (1.0.6) |
+| H2, H3, M1 | `foundation-models-specialist`: the dynamic-tool example didn't compile (the new one type-checks on Xcode 27.3), and the "only" error cases were six of nine. It and `siri-app-integration` no longer claim to be beyond doubt: the compiler wins | `77d96de`, `8ca6258` |
+| H4 | `app-icon-gen` and `app-icon-template-creator` ran npm from the skill's folder, so `${PWD}` outputs landed in the installed copy. They now use the absolute path of the skill's `scripts` folder | `2c2858d`, `f6cc8b9` |
+| H5 | `swiftui-pro` and `swiftui-specialist` now agree with `localization`: keep `NSLocalizedString` in a codebase built on it; manual symbol keys only where the code already uses generated symbols (`swiftui-pro`) | `7888d18`, `3a5626b` |
+| M2, M3, M4 | The translation skills delegate only when the work splits (more than 30 strings or one locale), lose the "don't cut corners" text, and, with `localization`, say what to do when Xcode's String Catalog tools are missing | `ff3f0a4`, `512f09e`, `f1f490e` |
+| M6 | `swift-concurrency`: a plain `Task { }` is the default when the result updates the UI. `Task { @concurrent in … }` is for tasks that never touch main-actor state, or a measured delay. Only `SKILL.md` is patched; it says that it overrides the stronger wording in `references/` | `a165464` |
+
+**Flags (no edit):** the ask-first gates in `macos-touch-gestures` and `siri-evaluations` are reasoned, so
+they stay; `ios-simulator-ui-flow` repeats much of `manzanero`'s command reference;
+`swiftui-expert-skill/references/trace-analysis.md` exports Xcode's skills to `/tmp`; `npm ci` leaves
+`node_modules` in the installed app-icon skills; whether `xcrun mcpbridge` offers the String Catalog tools
+is untested.
 
 ## Second audit (2026-11-10)
 
@@ -56,7 +87,7 @@ Five reviewers each read one batch; their reports (kept untracked in `tmp/prompt
 - ~~The `axe` fork is missing our `describe-ui`-as-data line.~~ Resolved 2026-11-15: `axe` now installs from AXe v2.0.4, and the rewritten `patches/axe/` carries the line.
 
 **Flags (no edit):** `swift-concurrency`'s default `Task { @concurrent in … MainActor.run }` pattern is
-stated more strongly than in `swift-concurrency-pro` and `swiftui-pro` (pick one style); `xctrace` claims
+stated more strongly than in `swift-concurrency-pro` and `swiftui-pro` (resolved in the third audit, M6); `xctrace` claims
 "any profiling or optimization work"; the `xcode-build-*` scripts are called relative to the user's
 project rather than the skill; the `watchos` patch's "ClockKit removed in watchOS 11" isn't confirmed by
 cupertino; capture and screenshot examples in `protocol-reverse-engineering`, `axe`, and `ios-simulator`
