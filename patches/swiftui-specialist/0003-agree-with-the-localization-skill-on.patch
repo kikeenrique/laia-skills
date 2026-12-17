@@ -1,0 +1,16 @@
+Reason: agree with the localization skill on NSLocalizedString
+Date: 2026-12-17
+
+diff --git a/references/localization.md b/references/localization.md
+index e9d5cb0..70d3b33 100644
+--- a/references/localization.md
++++ b/references/localization.md
+@@ -205,7 +205,7 @@ Use `@Environment(\.locale)` instead of `Locale.current` for locale-dependent lo
+ 
+ # String(localized:) Outside SwiftUI Views
+ 
+-When you need a localized `String` outside of SwiftUI views, use `String(localized:)`, not `NSLocalizedString`.
++When you need a localized `String` outside of SwiftUI views, use `String(localized:)`. In a codebase already built on `NSLocalizedString`, stay consistent with it.
+ 
+ ```swift
+ // AVOID
