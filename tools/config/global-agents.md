@@ -1,10 +1,3 @@
-# Global agent instructions
-
-These rules apply in every project and to every coding agent (Claude Code, Codex, opencode, Mistral
-Vibe). This file is self-contained: some agents paste it into their prompt as it is and follow no
-imports. Rules for one agent only (its permission allowlist, its command proxy) stay in that agent's own
-file.
-
 ## Standing rules
 
 - **Never `git push`**, in any form, including tags, in any project. Commit locally when a task
