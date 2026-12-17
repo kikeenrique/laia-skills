@@ -1,0 +1,34 @@
+Reason: trim pressure text and stop when Xcode's tools are missing
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index 514e391..f4cce0f 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -8,6 +8,8 @@ name: translation
+ 
+ Translate a given set of strings in Xcode String Catalogs using specialized MCP tools. These strings are user-facing software strings for apps on Apple platforms — typically short UI text such as button titles, labels, and messages. Translate them as you would for a native app on those platforms. Access String Catalogs **only** through these tools—never write .xcstrings files directly.
+ 
++If these tools aren't available in the session, stop before touching a catalog and tell the user: they come from Xcode, and an agent outside Xcode can reach Xcode's tools only through `xcrun mcpbridge` with Xcode open. Edit the `.xcstrings` file by hand only if the user asks for that.
++
+ Abort if no list of keys was provided, or if no target locale identifier was provided — something went wrong. Do not guess a locale from examples; the target locale must come from your initial instructions.
+ 
+ ## Role Boundaries
+@@ -95,8 +97,6 @@ Call `StringCatalogWriteTranslation` with the appropriate translation type. Tran
+ 
+ **Repeat these 6 steps until all requested strings are translated.**
+ 
+-Do not rush and cut corners; follow these 6 steps exactly for every string requested.
+-
+ **When you are finished**, list any string you had to work around rather than translate properly. A workaround nobody hears about is a workaround nobody fixes.
+ 
+ 
+@@ -480,7 +480,7 @@ Asking for `translation.` keys in the source locale is an error, not an empty re
+ 5. **Keep app names consistent**—when you translate them once, make sure to translate them everywhere.
+ 6. **Complete the entire task**—continue until all requested translations are done.
+ 7. **Use typographically correct quotes and apostrophes** for the target language (e.g., „...“ for German, «...» for French). All curly quotes must be escaped (e.g., \\u201E...\\u201C for German „...“), as well as apostrophes (e.g. \\u2019 for curly apostrophe). Write non-breaking spaces as \\u00A0. NEVER XML-escape the ampersand: write a literal `&`, NOT `&amp;`. The same goes for all other HTML/XML entities — never write `&lt;`, `&gt;`, `&quot;`, or `&apos;`; write the literal `<`, `>`, `"`, `'` characters instead. The String Catalog stores Unicode text, not XML, so any `&amp;` would ship verbatim into the app. Other non-ascii characters do not need extra escaping either. DO NOT blindly escape everything.
+-8. Do NOT skip steps to save time, even when there are hundreds of strings. Each step exists to prevent translation errors that are harder to find and fix later. This process takes time, and that's ok. Don't skip work or cut corners to save time, rather focus on accuracy and completeness.
++8. Follow all 6 steps for every string, however many there are: each prevents translation errors that are hard to find later.
+ 9. **Use the exact locale identifier from your instructions** as the `targetLocaleIdentifier` in every tool call. Do NOT normalize, canonicalize, or expand it (e.g., if told `zh-TW`, use `zh-TW` — never `zh-Hant-TW`; if told `pt-BR`, use `pt-BR` — never `pt-Latn-BR`). The String Catalog uses these identifiers as-is, and mismatches will cause translations to be stored under the wrong locale.
+ 
+ 
