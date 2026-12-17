@@ -1,0 +1,16 @@
+Reason: run npm from the user's project with an absolute skill path
+Date: 2026-12-17
+
+diff --git a/SKILL.md b/SKILL.md
+index b443735..9e2cf30 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -19,7 +19,7 @@ Choose a lowercase hyphenated slug. Keep the selected source at `<delivery>/<slu
+ 2. Apply the [reconstruction gates](references/reconstruction-gates.md). Save `reconstruction-prompt-<n>.txt` and `reconstruction-<n>.png`. Generate with the source labeled as a style reference. Compare the result with the source and record the acceptance basis or limitation in `reconstruction-review.md`. Stop after three failed reconstructions. Extract only from a style-equivalent result.
+ 3. Follow [template extraction](references/template-extraction.md). Put fixed constraints, drift guards and app-specific slots in `Style Family Template`. Define `Variant Axes` and the `Template Conversion Flow`.
+ 4. Run [migration tests](references/migration-tests.md) on at least three distinct app concepts. Save `migration-<n>-prompt.txt`, `migration-<n>.png` and `migration-review.md`. Check that the style transfers, the subjects change and the shapes remain legible and separable. Revise failing rules and retest affected concepts.
+-5. Write `<delivery>/<slug>.md` in the [required format](references/template-output-format.md), compatible with `app-icon-gen/examples/semantic-image-prompts/`. Keep trial evidence out of the template. From the template skill directory install dependencies with `npm --prefix scripts ci` when needed, then run `npm --prefix scripts run template-lint -- "$template"` with `template` set to the absolute file path.
++5. Write `<delivery>/<slug>.md` in the [required format](references/template-output-format.md), compatible with `app-icon-gen/examples/semantic-image-prompts/`. Keep trial evidence out of the template. Install dependencies with `npm --prefix "$skill/scripts" ci` when needed, then run `npm --prefix "$skill/scripts" run template-lint -- "$template"`, with `skill` set to this skill's absolute folder and `template` to the absolute file path.
+ 6. Package at least one accepted migration using the template's conversion steps and the `app-icon-gen` Apple adapter in its own directory under `tmp/work/`. Inspect the package, record the applicable visual decision and verify it. Correct conversion problems in the template and recheck.
+ 
+ When the user is reviewing candidates live, show reconstructions and migrations at their selection points. Otherwise record the reason for each selection in the corresponding review. Package approval follows the separate review rules in `app-icon-gen`.
