@@ -6,6 +6,61 @@ import Testing
 /// End-to-end tests: run the built `laiaskills` binary against fixture repos with a fake HOME.
 /// Everything is local (no network); a shell script stands in for the AI agent.
 @Suite struct CLITests {
+    @Test func instructionSyncRespectsScopeAndReportsDrift() throws {
+        let setup = try SkillsRepoFixture()
+        let fixture = setup.fixture
+        let global = "repo/tools/config/global-agents.md"
+        let codex = "home/.codex/AGENTS.md"
+        try fixture.write(global, "Shared rules\n")
+        try fixture.write("repo/tools/config/instructions/codex.md", "Codex rules\n")
+
+        #expect(try laiaskills(setup, "sync", "alpha").status == 0)
+        #expect(!fixture.exists(codex))
+        let plan = try laiaskills(setup, "sync", "--instructions-only", "--dry-run", "--json")
+        #expect(try plan.jsonArray().count == 4)
+        #expect(!fixture.exists(codex))
+        #expect(try laiaskills(setup, "sync", "--instructions-only").status == 0)
+        #expect(!fixture.exists("home/.agents/skills/beta"))
+        #expect(try fixture.read(codex) == "Shared rules\n\nCodex rules\n")
+        for path in [".claude/CLAUDE.md", ".config/opencode/AGENTS.md", ".vibe/AGENTS.md"] {
+            #expect(try fixture.read("home/\(path)") == "Shared rules\n")
+        }
+
+        try fixture.write(global, "Revised rules\n")
+        let doctor = try laiaskills(setup, "doctor", "--json")
+        let drift = try doctor.jsonArray().filter { $0["check"] as? String == "instructions" }
+        #expect(drift.count == 4)
+        #expect(try fixture.read(codex).hasPrefix("Shared rules"))
+        #expect(try laiaskills(setup, "sync", "--yes").status == 0)
+        #expect(try fixture.read(codex) == "Revised rules\n\nCodex rules\n")
+        #expect(fixture.exists("home/.agents/skills/beta"))
+        #expect(try laiaskills(setup, "sync", "--dry-run", "--json").jsonArray().isEmpty)
+    }
+
+    @Test func skillForceCannotOverwriteLocalAgentInstructions() throws {
+        let setup = try SkillsRepoFixture()
+        let fixture = setup.fixture
+        let claude = "home/.claude/CLAUDE.md"
+        try fixture.write("repo/tools/config/global-agents.md", "Shared rules\n")
+        try fixture.write(claude, "Previous rules")
+        let conflict = try laiaskills(setup, "sync", "--yes", "--force", "--json")
+        #expect(conflict.status != 0)
+        #expect(try fixture.read(claude) == "Previous rules")
+
+        let adopt = try laiaskills(setup, "sync", "--instructions-only", "--adopt-instructions")
+        #expect(adopt.status == 0, "\(adopt.stderr)")
+        #expect(try fixture.read(claude) == "Shared rules\n")
+        let backups = setup.environment.backups
+        let files = try FileManager.default.subpathsOfDirectory(atPath: backups.path)
+        #expect(files.contains { path in
+            (try? String(contentsOf: backups.appendingPathComponent(path), encoding: .utf8)) == "Previous rules"
+        })
+
+        try fixture.write(claude, "Edited locally")
+        #expect(try laiaskills(setup, "sync", "--instructions-only").status != 0)
+        #expect(try fixture.read(claude) == "Edited locally")
+    }
+
     // MARK: Install and drift
 
     @Test func syncInstallsEverythingAndListReportsIt() throws {
@@ -314,7 +369,9 @@ func laiaskills(_ setup: SkillsRepoFixture, _ arguments: String...) throws -> Ru
 /// Same, with extra environment variables (e.g. a catalog fixture).
 func laiaskills(_ setup: SkillsRepoFixture, environment: [String: String], _ arguments: [String]) throws -> Run {
     let variables = (["HOME": setup.home.path].merging(environment) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-    let result = try Shell.run(variables + [binary.path] + arguments + ["--repo", setup.repo.path], in: setup.repo)
+    // A fake HOME alone cannot isolate agent directories set explicitly in the parent session.
+    let unset = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "VIBE_HOME"].flatMap { ["-u", $0] }
+    let result = try Shell.run(unset + variables + [binary.path] + arguments + ["--repo", setup.repo.path], in: setup.repo)
     return Run(status: result.status, stdout: result.stdout, stderr: result.stderr)
 }
 

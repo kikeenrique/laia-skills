@@ -29,6 +29,17 @@ public enum Doctor {
         func add(_ severity: Finding.Severity, _ check: String, _ message: String) {
             findings.append(Finding(severity: severity, check: check, message: message))
         }
+
+        do {
+            for change in try Instructions.plan(repo: repo, environment: environment) {
+                let conflict = change.action == "conflict"
+                let hint = conflict ? "" : " (run `laiaskills sync --instructions-only`)"
+                add(conflict ? .error : .warning, "instructions", "\(change.name): \(change.action) — \(change.detail)\(hint)")
+            }
+        } catch {
+            add(.error, "instructions", "\(error)")
+        }
+
         // Disabled skills stay in skills.json but are installed nowhere, so the install checks skip them.
         let managedNames = Set(repo.manifest.skills.filter { !$0.value.isDisabled }.keys)
 

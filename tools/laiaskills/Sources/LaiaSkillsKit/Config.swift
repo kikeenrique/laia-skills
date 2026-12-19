@@ -162,15 +162,18 @@ public struct Repository: Sendable {
 /// Machine-specific locations, injectable for tests.
 public struct Environment: Sendable {
     public let home: URL
+    public let variables: [String: String]
 
-    public init(home: URL) {
+    public init(home: URL, variables: [String: String] = [:]) {
         self.home = home
+        self.variables = variables
     }
 
     public static var current: Environment {
-        let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
+        let variables = ProcessInfo.processInfo.environment
+        let home = variables["HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser
-        return Environment(home: home)
+        return Environment(home: home, variables: variables)
     }
 
     /// Install state written by `laiaskills install`/`sync` (phase 2).

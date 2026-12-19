@@ -5,13 +5,14 @@ import LaiaSkillsKit
 struct SyncCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "sync",
-        abstract: "Make every installed copy match its pin; run after git pull.",
+        abstract: "Sync pinned skills and global agent instructions after git pull.",
         discussion: """
         Installs missing skills, re-copies skills whose pin moved, replaces copies installed by other tools \
         (backups kept), and removes skills no longer in skills.json or marked `"disabled": true` there. \
         Copies edited in place are skipped \
         unless --force. Also repairs mirror links, including removing them from mirrors a skill skips \
-        (`skipMirrors` in skills.json).
+        (`skipMirrors` in skills.json). A full sync also installs global agent instructions. \
+        Naming skills skips instructions. Neither --force nor --yes replaces local instruction edits.
         """
     )
 
@@ -20,7 +21,13 @@ struct SyncCommand: ParsableCommand {
     @Argument(help: "Only sync these skills (no removals).")
     var skills: [String] = []
 
-    @Flag(help: "Overwrite copies that were edited in place.")
+    @Flag(help: "Sync global agent instructions without changing skills.")
+    var instructionsOnly = false
+
+    @Flag(help: "Back up and replace conflicting local instructions with the repository versions.")
+    var adoptInstructions = false
+
+    @Flag(help: "Overwrite skill copies that were edited in place.")
     var force = false
 
     @Flag(help: "Don't ask before replacing other tools' copies or removing skills.")
@@ -35,22 +42,36 @@ struct SyncCommand: ParsableCommand {
         let detail: String?
     }
 
+    func validate() throws {
+        if !skills.isEmpty && (instructionsOnly || adoptInstructions) {
+            throw ValidationError("Named skills cannot be combined with --instructions-only or --adopt-instructions.")
+        }
+    }
+
     func run() throws {
         let context = try Context(options)
         var installer = Installer(repo: context.repo, environment: context.environment)
         let targets = skills.isEmpty ? context.skills : try select(skills, from: context.skills)
-        var steps = installer.plan(targets, force: force)
+        var steps = instructionsOnly ? [] : installer.plan(targets, force: force)
         if !skills.isEmpty { steps.removeAll { $0.action == .remove } }
         let changes = steps.filter { $0.action != .keep }
+        let instructions = skills.isEmpty ? try Instructions.plan(
+            repo: context.repo, environment: context.environment, adopt: adoptInstructions
+        ) : []
         let ui = NooraUI()
 
-        if options.json && dryRun { return try printJSON(changes.map(Self.describe)) }
-        guard !changes.isEmpty else {
+        let plan = changes.map(Self.describe) + instructions.map(Self.describe)
+        if options.json && dryRun { return try printJSON(plan) }
+        guard !plan.isEmpty else {
             if options.json { return try printJSON([Step]()) }
+            if instructionsOnly { return ui.success("Global instructions are in sync.") }
             return ui.success(steps.count == 1 ? "The skill is in sync." : "All \(steps.count) skills are in sync.")
         }
         if !options.json {
-            ui.table(headers: ["Skill", "Action"], rows: changes.map { [$0.name, Self.describe($0).action] })
+            ui.table(headers: [instructions.isEmpty ? "Skill" : "Target", "Action"], rows: plan.map { [$0.name, $0.action] })
+            for change in instructions where dryRun || change.action != "conflict" {
+                ui.info("\(change.name): \(change.detail)")
+            }
         }
         if dryRun { return }
 
@@ -88,14 +109,40 @@ struct SyncCommand: ParsableCommand {
             }
         }
 
+        let done = report.filter { !["skipped", "failed"].contains($0.action) }.count
+        var syncedInstructions = 0
+        for change in instructions {
+            let step = Self.describe(change)
+            if change.action == "conflict" {
+                failed = true
+                report.append(step)
+                continue
+            }
+            do {
+                try change.apply()
+                report.append(step)
+                syncedInstructions += 1
+            } catch {
+                failed = true
+                report.append(Step(name: step.name, action: "failed", detail: "\(error)"))
+            }
+        }
+
         if options.json {
             try printJSON(report)
         } else {
-            ui.warning(report.compactMap { step in step.detail.map { "\(step.name): \($0)" } })
-            let done = report.filter { !["skipped", "failed"].contains($0.action) }.count
-            ui.success("Synced \(done) skill\(done == 1 ? "" : "s").")
+            let issues = report.filter { ["skipped", "failed", "conflict"].contains($0.action) }
+            ui.warning(issues.compactMap { step in step.detail.map { "\(step.name): \($0)" } })
+            if !changes.isEmpty { ui.success("Synced \(done) skill\(done == 1 ? "" : "s").") }
+            if syncedInstructions > 0 {
+                ui.success("Synced instructions for \(syncedInstructions) agent\(syncedInstructions == 1 ? "" : "s").")
+            }
         }
         if failed { throw ExitCode(1) }
+    }
+
+    static func describe(_ change: InstructionChange) -> Step {
+        Step(name: "instructions/\(change.name)", action: change.action, detail: change.detail)
     }
 
     static func describe(_ step: SyncStep) -> Step {

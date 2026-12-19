@@ -52,7 +52,7 @@ on macOS and Linux. Run it with [mise](https://mise.jdx.dev):
 ```text
 mise run laiaskills list               # skills, versions, patches, and install state
 mise run laiaskills check              # newer releases, drifted copies, stale patches, renamed repos, plugin updates
-mise run laiaskills sync               # make installed copies match their pins (run after git pull)
+mise run laiaskills sync               # sync skills and global agent instructions after git pull
 mise run laiaskills find [query]       # search skills.sh; in a terminal, browse results and search again
 mise run laiaskills browse owner/repo  # look inside a repo (added or not): skills, status, summaries; add from a picker
 mise run laiaskills add owner/repo     # add skills from a third-party repo
@@ -67,9 +67,32 @@ file); see `mise run laiaskills --help`. A skill can skip an agent's folder with
 `skills.json`, for one that agent already gets another way, and `"claudePlugins"` lists the Claude
 Code plugins that should be installed, so `doctor` can spot missing or unexpected ones.
 
-Status: the commands are implemented and tested (`mise run laiaskills:test`, 100 tests, also on Linux
-CI), and all 63 installed skills (27 authored here, 36 third-party, 15 of them carrying local patches)
-are managed by laiaskills. In a terminal, `find` and `browse` are interactive: arrow keys and `/` to
+### Global agent instructions
+
+A full `sync` installs [the human owner's shared rules](tools/config/global-agents.md) in
+`~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md` and `~/.vibe/AGENTS.md`.
+Review the rules before the first sync. They apply across projects. A named sync such as
+`mise run laiaskills sync replay` only touches skills.
+
+Edit shared rules in the source above and agent-specific rules in
+`tools/config/instructions/<agent>.md` (`codex`, `claude`, `opencode` or `vibe`). Each installed file
+contains the shared text followed by that agent's additions. Start a fresh session to load changes.
+
+```text
+mise run laiaskills sync --instructions-only --dry-run
+mise run laiaskills sync --instructions-only
+mise run laiaskills doctor
+```
+
+Existing files with different content and subsequent local edits cause a conflict. Review **all**
+conflicts and move any rules worth keeping into the sources first. Then run
+`mise run laiaskills sync --instructions-only --adopt-instructions` to back up each conflicting
+file under `~/.agents/.laiaskills/backups/` and replace it. Neither `--force` nor `--yes` authorizes
+that replacement. Other targets can still sync when a conflict occurs.
+
+### Interactive commands
+
+In a terminal, `find` and `browse` are interactive: arrow keys and `/` to
 filter, Enter to pick, Ctrl-C to quit, and a skill's full `SKILL.md` opens in your pager. `find` is the
 only command that uses an online catalog (skills.sh); everything else works from git alone. Design,
 decisions, and the roadmap of done and pending work:
