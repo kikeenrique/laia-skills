@@ -601,6 +601,7 @@ of third-party sources.
 | 2026-12-17 | **Third prompt audit**, a focused pass over the new and rewritten skills: 11 findings, all fixed, in ten third-party patches and `ios-simulator-ui-flow` 1.0.6. Details in [prompt-audit.md](prompt-audit.md) |
 | 2026-12-19 | **Global agent instructions.** Full `sync` and `sync --instructions-only` render the [shared rules](../../tools/config/global-agents.md) and optional per-agent additions into self-contained files. The 2026-12-18 control test with Codex 0.178.0 and Vibe 3.2.4 showed both read inline text and skipped an `@rules.md` import. Claude Code keeps its permission guidance and RTK hook instructions. Codex keeps its explicit RTK prefix rule. OpenCode and Vibe receive just the shared rules. `doctor` compares the files with the sources and the last installed contents. See [migration and conflict handling](../../README.md#global-agent-instructions). |
 | 2026-12-19 | **Security disclosures discarded** by the human owner. Keep the local patches for apple-hig-designer and xcsift. |
+| 2026-12-19 | **[Instruction verification](../../README.md#verify-instruction-loading).** The opt-in `verify-instructions` command starts fresh CLI sessions and tests recall of the naming rule. Codex, Claude Code and Vibe returned both names. OpenCode reported that the configured model was unavailable on the current subscription. Routine checks remain offline. |
 
 ### Pending
 
@@ -608,6 +609,7 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
+| 0 | Verify OpenCode instruction loading | human owner + tool | Once a model is available on the configured provider, run `mise run laiaskills verify-instructions opencode`. A provider refusal leaves instruction loading untested. |
 | 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
 | 2 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
 | 3 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-16: mise v2026.12.10, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |

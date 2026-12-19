@@ -90,6 +90,31 @@ conflicts and move any rules worth keeping into the sources first. Then run
 file under `~/.agents/.laiaskills/backups/` and replace it. Neither `--force` nor `--yes` authorizes
 that replacement. Other targets can still sync when a conflict occurs.
 
+### Verify instruction loading
+
+`doctor` compares files locally. To check what a fresh session can recall, run
+`verify-instructions` explicitly. Each selected CLI uses its configured provider and credentials.
+These requests can cost money and the provider may retain session data.
+
+```text
+mise run laiaskills verify-instructions codex vibe
+mise run laiaskills verify-instructions --json
+```
+
+With no names, the command checks Codex, Claude Code, OpenCode and Vibe. Each probe starts in
+an empty Git repository and asks for the two names prescribed by the standing rules. The prompt
+contains neither answer. A match shows that the session knows this rule. It cannot establish
+which file supplied the answer or whether the agent follows every rule.
+
+| Result | Meaning |
+|---|---|
+| `verified` | The session returned the expected names in the requested format. |
+| `drift` | The installed instructions need attention. The probe skipped this agent. |
+| `mismatch` | The reply failed the check. Formatting alone can cause this result. |
+| `unavailable` | The probe could not obtain a usable reply. Check the CLI and its provider. |
+
+Any result other than `verified` gives a nonzero exit status. Neither `sync` nor `doctor` runs probes.
+
 ### Interactive commands
 
 In a terminal, `find` and `browse` are interactive: arrow keys and `/` to

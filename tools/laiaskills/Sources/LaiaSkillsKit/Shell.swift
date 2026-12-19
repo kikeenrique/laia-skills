@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#else
+import Darwin
+#endif
 
 /// Output of a finished subprocess.
 public struct CommandResult: Sendable {
@@ -13,6 +18,7 @@ public struct CommandResult: Sendable {
 public enum ShellError: Error, CustomStringConvertible {
     case failed(command: String, status: Int32, stderr: String)
     case timedOut(command: String, minutes: Int)
+    case captureTimedOut(command: String, seconds: Int)
 
     public var description: String {
         switch self {
@@ -21,6 +27,8 @@ public enum ShellError: Error, CustomStringConvertible {
             return "`\(command)` exited with \(status)" + (detail.isEmpty ? "" : ": \(detail)")
         case let .timedOut(command, minutes):
             return "`\(command)` did not finish within \(minutes) minutes and was stopped"
+        case let .captureTimedOut(command, seconds):
+            return "`\(command)` timed out after \(seconds) seconds"
         }
     }
 }
@@ -57,6 +65,53 @@ public enum Shell {
             stdoutData: stdoutData,
             stderr: String(decoding: stderrBox.data, as: UTF8.self)
         )
+    }
+
+    /// Limit both process execution and output collection. A descendant can inherit the pipes
+    /// and keep them open after the direct child exits, so never block waiting for EOF.
+    public static func run(_ arguments: [String], in directory: URL? = nil, timeoutSeconds: Int) throws -> CommandResult {
+        let process = makeProcess(arguments, in: directory)
+        let pipes = [Pipe(), Pipe()]
+        process.standardOutput = pipes[0]
+        process.standardError = pipes[1]
+        process.standardInput = FileHandle.nullDevice
+        let deadline = ContinuousClock.now + .seconds(timeoutSeconds)
+        try process.run()
+        let pid = process.processIdentifier
+        let hasOwnGroup = getpgid(pid) == pid
+        var descriptors = pipes.map { pollfd(fd: $0.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0) }
+        defer { for pipe in pipes { try? pipe.fileHandleForReading.close() } }
+        var output = [Data(), Data()]
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        do {
+            while process.isRunning || descriptors.contains(where: { $0.fd >= 0 }) {
+                guard ContinuousClock.now < deadline else {
+                    throw ShellError.captureTimedOut(command: arguments.first ?? "", seconds: timeoutSeconds)
+                }
+                let ready = poll(&descriptors, 2, 50)
+                if ready < 0 {
+                    if errno == EINTR { continue }
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                for index in descriptors.indices where descriptors[index].revents != 0 {
+                    let count = read(descriptors[index].fd, &buffer, buffer.count)
+                    if count < 0 {
+                        if errno == EINTR || errno == EAGAIN { continue }
+                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    } else if count == 0 {
+                        descriptors[index].fd = -1
+                    } else {
+                        output[index].append(contentsOf: buffer.prefix(count))
+                    }
+                }
+            }
+        } catch {
+            if hasOwnGroup { kill(-pid, SIGKILL) }
+            else if process.isRunning { kill(pid, SIGKILL) }
+            throw error
+        }
+        return CommandResult(status: process.terminationStatus, stdoutData: output[0],
+                             stderr: String(decoding: output[1], as: UTF8.self))
     }
 
     /// Runs a command attached to this terminal, so its output streams live. Stops it after `timeout`.
