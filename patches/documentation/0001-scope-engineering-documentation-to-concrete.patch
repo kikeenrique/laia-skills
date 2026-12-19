@@ -1,0 +1,14 @@
+Reason: scope engineering documentation to concrete deliverables
+Date: 2026-12-19
+
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: documentation
+-description: Write and maintain technical documentation. Trigger with "write docs for", "document this", "create a README", "write a runbook", "onboarding guide", or when the user needs help with any form of technical writing — API docs, architecture docs, or operational runbooks.
++description: Write or update engineering deliverables such as project READMEs, HTTP API endpoint documentation, operational runbooks, architecture documents and developer onboarding guides.
+ ---
+ 
+ # Technical Documentation
