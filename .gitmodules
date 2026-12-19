@@ -81,3 +81,10 @@
 [submodule "third-party/cameroncooke__AXe"]
 	path = third-party/cameroncooke__AXe
 	url = https://github.com/cameroncooke/AXe.git
+[submodule "third-party/anthropics__knowledge-work-plugins"]
+	path = third-party/anthropics__knowledge-work-plugins
+	url = https://github.com/anthropics/knowledge-work-plugins.git
+	shallow = true
+[submodule "third-party/tonytins__skills"]
+	path = third-party/tonytins__skills
+	url = https://github.com/tonytins/skills.git
