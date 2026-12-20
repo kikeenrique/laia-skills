@@ -47,12 +47,19 @@ Third-party sources are git submodules pinned to releases; every install records
 so outdated sources and drifted copies are both detected. Local fixes to third-party skills (for
 example from a security audit) live in `patches/` and are re-applied on every install and re-tested on
 every upgrade. `skills.json` lists the skills; `tools/config/agents.json` lists the agent folders. Runs
-on macOS and Linux. Run it with [mise](https://mise.jdx.dev):
+on macOS and Linux with Swift 6.4 or newer and [mise](https://mise.jdx.dev).
+
+For an initialized checkout, follow the [first-sync tutorial](docs/cli/first-sync.md) to inspect
+the installation, preview changes and sync the selected scope. The
+[CLI command reference](docs/cli/commands.md) lists the available commands, their options and effects.
+
+Common commands from the repository root:
 
 ```text
 mise run laiaskills list               # skills, versions, patches, and install state
 mise run laiaskills check              # newer releases, drifted copies, stale patches, renamed repos, plugin updates
-mise run laiaskills sync               # sync skills and global agent instructions after git pull
+mise run laiaskills sync --dry-run     # preview changes to skills and global agent instructions
+mise run laiaskills sync               # apply the sync after reviewing the plan
 mise run laiaskills find [query]       # search skills.sh; in a terminal, browse results and search again
 mise run laiaskills browse owner/repo  # look inside a repo (added or not): skills, status, summaries; add from a picker
 mise run laiaskills add owner/repo     # add skills from a third-party repo
@@ -63,9 +70,10 @@ mise run laiaskills doctor             # problems in the config, the agent folde
 ```
 
 Also `install`, `remove`, `show`, `sources`, and `import` (with `--prune` for the `npx skills` lock
-file); see `mise run laiaskills --help`. A skill can skip an agent's folder with `"skipMirrors"` in
-`skills.json`, for one that agent already gets another way, and `"claudePlugins"` lists the Claude
-Code plugins that should be installed, so `doctor` can spot missing or unexpected ones.
+file); see the [command reference](docs/cli/commands.md) or `mise run laiaskills --help`. A skill can
+skip an agent's folder with `"skipMirrors"` in `skills.json`, for one that agent already gets another
+way, and `"claudePlugins"` lists the Claude Code plugins that should be installed, so `doctor` can
+spot missing or unexpected ones.
 
 The commit command groups pending additions/removals, upgrades and patches and commits only
 the paths involved, including current working-tree changes on those paths. Review them before
