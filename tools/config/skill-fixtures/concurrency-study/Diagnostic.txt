@@ -1,0 +1,6 @@
+Apple Swift 6.4.4
+swiftc -typecheck -swift-version 6 -strict-concurrency=complete -default-isolation nonisolated CompilerIssue.swift
+No additional upcoming features enabled.
+
+CompilerIssue.swift:6:9: error: stored property 'draft' of 'Sendable'-conforming struct 'Payload' has non-Sendable type 'Draft'
+CompilerIssue.swift:1:13: note: class 'Draft' does not conform to the 'Sendable' protocol

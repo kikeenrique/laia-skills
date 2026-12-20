@@ -54,5 +54,75 @@
     "shouldTrigger": false,
     "fixture": "finch",
     "prompt": "Given the declarations in Store.swift and a nonoptional Store instance called store, what type does Swift infer for try? store.load(id: \"42\")? Return the type only."
+  },
+  {
+    "id": "swiftui-navigation",
+    "skill": "swiftui-expert-skill",
+    "shouldTrigger": true,
+    "fixture": "swiftui-study",
+    "prompt": "Read Navigation.swift. Replace the side-by-side layout with a native SwiftUI NavigationSplitView for the trail sidebar and detail pane, preserving the selection on compact screens. Provide replacement view code."
+  },
+  {
+    "id": "swiftui-navigation-near-miss",
+    "skill": "swiftui-expert-skill",
+    "shouldTrigger": false,
+    "fixture": "swiftui-study",
+    "prompt": "Read Navigation.swift. List the trail names in alphabetical order, one per line. Return just the names."
+  },
+  {
+    "id": "swiftui-review",
+    "skill": "swiftui-pro",
+    "shouldTrigger": true,
+    "fixture": "swiftui-study",
+    "prompt": "Perform a SwiftUI code-quality review of Review.swift. Report the concrete correctness, API, accessibility or performance defects with file and line references and prioritized fixes."
+  },
+  {
+    "id": "swiftui-review-near-miss",
+    "skill": "swiftui-pro",
+    "shouldTrigger": false,
+    "fixture": "swiftui-study",
+    "prompt": "Turn the three packing items in Review.swift into a Markdown checklist in their original order. Output only the checklist."
+  },
+  {
+    "id": "swiftui-updates",
+    "skill": "swiftui-specialist",
+    "shouldTrigger": true,
+    "fixture": "swiftui-study",
+    "prompt": "Read Updates.swift. Each step increment clears the note draft. Diagnose the SwiftUI data-flow and view identity problem, and show the smallest correction that keeps the draft intact."
+  },
+  {
+    "id": "swiftui-updates-near-miss",
+    "skill": "swiftui-specialist",
+    "shouldTrigger": false,
+    "fixture": "swiftui-study",
+    "prompt": "Starting from the initial step count in Updates.swift, what number appears after seven taps on Add step? Answer with the number alone."
+  },
+  {
+    "id": "concurrency-diagnostic",
+    "skill": "swift-concurrency",
+    "shouldTrigger": true,
+    "fixture": "concurrency-study",
+    "prompt": "Read CompilerIssue.swift and Diagnostic.txt. Explain the specific Swift concurrency compiler diagnostic, identify the isolation boundary and propose a safe minimal fix that preserves an editable draft and captures the title at submission time."
+  },
+  {
+    "id": "concurrency-diagnostic-near-miss",
+    "skill": "swift-concurrency",
+    "shouldTrigger": false,
+    "fixture": "concurrency-study",
+    "prompt": "Read Review.swift. Review TicketOffice.reserve for actor reentrancy. Show whether two callers can reserve the same ticket and propose a fix that handles failed authorization."
+  },
+  {
+    "id": "concurrency-review",
+    "skill": "swift-concurrency-pro",
+    "shouldTrigger": true,
+    "fixture": "concurrency-study",
+    "prompt": "Read Review.swift. Review TicketOffice.reserve for actor reentrancy. Show whether two callers can reserve the same ticket and propose a fix that handles failed authorization."
+  },
+  {
+    "id": "concurrency-review-near-miss",
+    "skill": "swift-concurrency-pro",
+    "shouldTrigger": false,
+    "fixture": "concurrency-study",
+    "prompt": "Read CompilerIssue.swift and Diagnostic.txt. Explain the specific Swift concurrency compiler diagnostic, identify the isolation boundary and propose a safe minimal fix that preserves an editable draft and captures the title at submission time."
   }
 ]

@@ -645,6 +645,13 @@ target in two of four globally installed cases and three of four project-local c
 The runbook request accounted for the difference. Keep the shared installation while
 evaluating the remaining selection questions.
 
+The [SwiftUI and concurrency experiment](skill-name-audit.md#swiftui-and-concurrency-name-experiment)
+added ten cases to the verifier, for a total of 18. The installed-name Codex run observed
+one of five expected positive loads. In the matched project-local comparison, clearer
+names improved target selection from three of five to five of five and reduced overlap.
+Repeat the comparison before migrating public identifiers. The SwiftUI and concurrency
+fixtures passed their type-check or expected-diagnostic checks.
+
 ### Pending
 
 In priority order.

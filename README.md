@@ -118,7 +118,8 @@ Any result other than `verified` gives a nonzero exit status. Neither `sync` nor
 ### Verify automatic skill selection
 
 `verify-skills` runs the [configured prompts](tools/config/skill-probes.json) in fresh Git
-repositories. The eight documentation cases use a [fictional import service](tools/config/skill-fixtures/finch).
+repositories. The fixtures cover a fictional import service, SwiftUI layout and data flow,
+and Swift concurrency diagnostics and actor safety.
 Codex is the default agent. Select Claude Code with `--agent claude`.
 Each trial repeats all selected cases once, with a new session per case. The default is one trial
 and the maximum is 20. Preview the session count first because providers may charge for each call.
@@ -127,6 +128,7 @@ and the maximum is 20. Preview the session count first because providers may cha
 mise run laiaskills verify-skills --trials 2 --dry-run
 mise run laiaskills verify-skills
 mise run laiaskills verify-skills --agent claude --trials 3 --json --summary documentation-writer swift-docc
+mise run laiaskills verify-skills swiftui-expert-skill swiftui-pro swiftui-specialist swift-concurrency swift-concurrency-pro
 ```
 
 For each skill, include a realistic request and a similar request outside its scope. Give each

@@ -84,6 +84,43 @@ installation location uncertain. Keep the existing shared installation and prior
 the skill comparisons below. Revisit location if repeated trials reproduce a material
 difference. Selection can vary across both locations.
 
+## SwiftUI and concurrency name experiment
+
+The verifier now has five positive and five negative cases for SwiftUI and concurrency,
+using the [SwiftUI fixtures](../../tools/config/skill-fixtures/swiftui-study) and
+[concurrency fixtures](../../tools/config/skill-fixtures/concurrency-study). The SwiftUI
+sources and actor example type-check with Swift 6. The compiler-error example reproduces
+the diagnostic recorded alongside it.
+
+One live Codex run with the installed names observed the intended skill only on the
+compiler diagnostic (1/5 positive cases). Layout implementation and the code review each
+opened `swiftui-specialist`. The update case showed no load. The actor review opened
+`swift-concurrency`. Four negative cases were inconclusive, and the diagnostic skill
+also loaded on its actor-review control, giving one observed false activation.
+
+The matched name comparison used ten additional fresh sessions with identical project-local
+skill copies, fixture files, prompts and configured provider. Only four folder names and
+frontmatter names changed. The bodies and descriptions, including their cross-references,
+were held constant, and `swiftui-specialist` kept its name. Process-local settings disabled
+the five original global paths. Before each session the catalog preview confirmed the
+expected project-local paths and absence of the corresponding global paths. The order
+alternated between pairs. A read counted when a successful command returned the matching
+skill frontmatter and first body line.
+
+| Positive request | Current names observed | Proposed names observed |
+|---|---|---|
+| Navigation split view | `swiftui-specialist` | `swiftui-view-patterns` |
+| Broad SwiftUI code review | `swiftui-expert-skill`, `swiftui-pro`, `swiftui-specialist` | `swiftui-code-review` |
+| View identity and state | `swiftui-expert-skill`, `swiftui-specialist` | `swiftui-code-review`, `swiftui-specialist` |
+| Sendable compiler diagnostic | `swift-concurrency` | `swift-concurrency-diagnostics` |
+| Actor reentrancy review | `swift-concurrency` | `swift-concurrency-review` |
+
+Target selection rose from 3/5 to 5/5, and cases selecting only the intended member of
+this group rose from 1/5 to 4/5. The comparison used one trial per combination, positive
+cases only, and did not score answer quality. It supports repeating the naming tests
+before adding local installation aliases. Keep the existing installation names until
+the remaining routing and negative-control evidence warrants a migration.
+
 ## Next comparisons
 
 Use the same small Swift project for both requests in each pair. Inspect the selected skill
