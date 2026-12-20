@@ -605,6 +605,20 @@ of third-party sources.
 | 2026-12-19 | **Documentation skills.** Anthropic’s `documentation` covers READMEs, runbooks, HTTP APIs, architecture and onboarding. GitHub’s `documentation-writer` covers Diátaxis guides and information architecture without an outline approval gate. GitHub’s `docs-sync-audit` checks existing documentation against the implementation, with optional scanning of trusted, bounded inputs. The `swift-docc` skill from tonytins covers Swift comments, catalogs, tutorials and local builds. Local patches keep this work in the project and preserve sandbox settings. The audit scanner passed its 25 tests. A small catalog with an article, tutorial overview and lesson compiled with warnings as errors after adding the mandatory chapter image. |
 | 2026-12-20 | **[Skill selection checks](../../README.md#verify-automatic-skill-selection).** `verify-skills` starts a fresh Codex or Claude Code session per request. The first eight cases pair an expected trigger with a near miss for each documentation skill. A successful direct read or Claude Skill invocation counts as evidence. A negative case without a corresponding observed positive stays inconclusive. An explicit Codex request naming a skill produced no read event, while a direct shell read produced one. The Codex run returned four mismatches and four inconclusive negatives. Claude Code recorded a load for the Diátaxis guide and none for the incident runbook or CLI audit. |
 
+### Skill discovery check (2026-12-20)
+
+Codex CLI 0.179.0 listed the four documentation skills in `codex debug prompt-input`.
+The default preview showed all four paths and zero descriptions, consistent with the
+[CLI default since 0.176.0](https://learn.chatgpt.com/docs/build-skills#skill-descriptions-in-codex-cli).
+With `--disable omit_skill_descriptions`, the preview showed all four descriptions. Repeating
+the four positive requests with that flag still produced only agent messages in `codex exec --json`.
+
+A disposable project skill contained a random code absent from the initial catalog and both
+requests. A task-only prompt and an explicit skill invocation each returned the correct code
+and emitted a command execution event. This establishes that implicit selection can work
+in the test environment. It leaves the reason for the four missing reads unresolved.
+Keep the default configuration and compare real documentation tasks before revising triggers.
+
 ### Pending
 
 In priority order.
