@@ -619,6 +619,11 @@ and emitted a command execution event. This establishes that implicit selection 
 in the test environment. It leaves the reason for the four missing reads unresolved.
 Keep the default configuration and compare real documentation tasks before revising triggers.
 
+The [skill name audit](skill-name-audit.md) covers all 85 enabled entries. Six isolated
+Codex sessions on documentation tasks with project files showed the intended skill in
+each case. The two writing tasks opened an additional skill under the current names.
+Keep the identifiers stable while checking whether the difference repeats.
+
 ### Pending
 
 In priority order.
