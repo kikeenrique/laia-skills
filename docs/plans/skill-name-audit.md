@@ -121,6 +121,46 @@ cases only, and did not score answer quality. It supports repeating the naming t
 before adding local installation aliases. Keep the existing installation names until
 the remaining routing and negative-control evidence warrants a migration.
 
+### Repeat with negative controls
+
+A second matched experiment ran all ten cases, with one new session per condition and
+case. The four proposed names, project-local copies, fixtures, provider configuration,
+prompts and read criteria were the same as in the first comparison. The positive pairs
+reversed their earlier order and the negative pairs alternated order. Two independent
+pairs ran concurrently. All 20 sessions completed and no read was classified as ambiguous.
+The [verification configuration](../../tools/config/skill-probes.json) supplies the prompts.
+
+| Metric | Current names | Proposed names |
+|---|---:|---:|
+| Target selected, repeat positives | 4/5 | 5/5 |
+| Target selected, both positive rounds | 7/10 | 10/10 |
+| Exclusive selection within the five-skill group, both rounds | 3/10 | 8/10 |
+| Unexpected target load, eligible negative controls | 1/4 | 0/5 |
+| Inconclusive negative controls | 1 | 0 |
+
+| Positive skill | Current target loads | Proposed target loads |
+|---|---:|---:|
+| `swiftui-expert-skill` | 1/2 | 2/2 |
+| `swiftui-pro` | 2/2 | 2/2 |
+| `swiftui-specialist` | 2/2 | 2/2 |
+| `swift-concurrency` | 2/2 | 2/2 |
+| `swift-concurrency-pro` | 0/2 | 2/2 |
+
+The renamed layout and review skills each selected exclusively in both positive rounds.
+The renamed concurrency review skill selected on both actor reviews. The original
+concurrency review skill was absent on both positive reviews, so its negative control
+without an observed load remained inconclusive. The diagnostic skill loaded unexpectedly
+on the actor-review control under its original name and stayed inactive under its proposed
+name. The unchanged SwiftUI specialist still overlapped with the renamed code-review skill
+on the state-update task in both rounds.
+
+These are observed activation rates for two small rounds. The comparison did not score
+answer quality, and the original skill bodies still reference the original names.
+The result supports a configurable installation-name feature for the layout, SwiftUI
+review and concurrency review skills. The diagnostic name can be tested alongside the
+review name. Keep the public identifiers stable until the human owner decides on migration
+and the installer can preserve upstream resolution, patches and cross-skill references.
+
 ## Next comparisons
 
 Use the same small Swift project for both requests in each pair. Inspect the selected skill

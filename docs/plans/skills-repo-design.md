@@ -652,6 +652,13 @@ names improved target selection from three of five to five of five and reduced o
 Repeat the comparison before migrating public identifiers. The SwiftUI and concurrency
 fixtures passed their type-check or expected-diagnostic checks.
 
+The [repeated name comparison](skill-name-audit.md#repeat-with-negative-controls) added
+20 fresh sessions. Across both paired positive rounds, target selection was 7/10 with
+current names and 10/10 with proposed names. Exclusive selection was 3/10 and 8/10.
+One original-name negative control loaded its target unexpectedly, and another was
+inconclusive. All five proposed-name negative controls passed. The human owner's
+decision on configurable installation names remains open.
+
 ### Pending
 
 In priority order.
