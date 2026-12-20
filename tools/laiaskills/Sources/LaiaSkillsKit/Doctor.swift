@@ -43,6 +43,17 @@ public enum Doctor {
         // Disabled skills stay in skills.json but are installed nowhere, so the install checks skip them.
         let managedNames = Set(repo.manifest.skills.filter { !$0.value.isDisabled }.keys)
 
+        func currentName(_ name: String) -> String {
+            if let record = inspector.state?.skills[name] { return record.installedName ?? name }
+            return repo.manifest.installedName(for: name)
+        }
+        let physicalNames = Set(managedNames.flatMap { [currentName($0), repo.manifest.installedName(for: $0)] })
+        func canonicalName(_ physical: String) -> String {
+            inspector.recordedSkill(for: physical)
+                ?? managedNames.first { repo.manifest.installedName(for: $0) == physical }
+                ?? physical
+        }
+
         // skills.json entries that don't resolve to exactly one skill, or skip a mirror that doesn't exist.
         for skill in skills {
             if let problem = skill.problem { add(.error, "manifest", "\(skill.name): \(problem)") }
@@ -62,7 +73,22 @@ public enum Doctor {
 
         // Hub entries for managed skills that another tool put there.
         for name in managedNames.sorted() {
-            switch inspector.hubState(name) {
+            let current = currentName(name)
+            let desired = repo.manifest.installedName(for: name)
+            if current != desired {
+                add(.warning, "hub", "\(name): installed as `\(current)`, needs migration to `\(desired)`; run `laiaskills sync`")
+                if inspector.hubState(physicalName: desired) != .missing {
+                    add(.warning, "hub", "\(name): destination `\(desired)` already exists")
+                }
+            }
+            if current == desired, desired != name, inspector.hubState(physicalName: name) != .missing {
+                add(.warning, "hub", "\(name): original folder `\(name)` still exists; configured local name is `\(desired)`")
+            }
+            if current == desired, let record = inspector.state?.skills[name],
+               (record.renderedAliases ?? [:]) != repo.manifest.aliases {
+                add(.warning, "hub", "\(name): installed skill references need updating; run `laiaskills sync`")
+            }
+            switch inspector.hubState(physicalName: current) {
             case .foreign:
                 add(.info, "hub", "\(name): installed by another tool; `laiaskills sync` will replace it")
             case .foreignLink:
@@ -75,7 +101,7 @@ public enum Doctor {
         }
 
         // Recorded installs whose folder is gone.
-        for name in (inspector.state?.skills.keys.sorted() ?? []) where inspector.hubState(name) == .missing {
+        for name in (inspector.state?.skills.keys.sorted() ?? []) where inspector.hubState(physicalName: currentName(name)) == .missing {
             add(.error, "state", "\(name): recorded as installed but missing from \(inspector.hub.path)")
         }
 
@@ -83,26 +109,33 @@ public enum Doctor {
         // and installed skills with no link.
         for mirror in inspector.mirrors {
             for name in inspector.entries(in: mirror.url) {
-                switch inspector.mirrorState(name, in: mirror.url) {
+                if managedNames.contains(name), currentName(name) != name,
+                   repo.manifest.installedName(for: name) != name, !skips(name, mirror.name) {
+                    add(.warning, "mirror", "\(mirror.name): original entry `\(name)` still exists; configured local name is `\(repo.manifest.installedName(for: name))`")
+                }
+                switch inspector.mirrorState(physicalName: name, in: mirror.url) {
                 case .broken:
                     add(.warning, "mirror", "\(mirror.name): broken symlink `\(name)`")
-                case .bypass where managedNames.contains(name) && !skips(name, mirror.name):
+                case .bypass where physicalNames.contains(name) && !skips(canonicalName(name), mirror.name):
                     add(.warning, "mirror", "\(mirror.name): `\(name)` does not link to the hub copy")
-                case .linked where skips(name, mirror.name):
+                case .linked where skips(canonicalName(name), mirror.name):
                     add(.warning, "mirror", "\(mirror.name): `\(name)` links to the hub copy but skips this mirror; `laiaskills sync` removes the link")
                 default:
                     break
                 }
             }
-            for name in managedNames.sorted() where inspector.hubState(name) == .managed && !skips(name, mirror.name)
-                && inspector.mirrorState(name, in: mirror.url) == .missing {
-                add(.warning, "mirror", "\(mirror.name): `\(name)` has no link to the hub copy; `laiaskills sync` adds it")
+            for name in managedNames.sorted() where inspector.hubState(physicalName: currentName(name)) == .managed && !skips(name, mirror.name)
+                && inspector.mirrorState(physicalName: currentName(name), in: mirror.url) == .missing {
+                add(.warning, "mirror", "\(mirror.name): `\(currentName(name))` has no link to the hub copy; `laiaskills sync` adds it")
             }
         }
 
         findings += patchFindings(repo: repo, skills: skills, scratch: inspector.hub)
-        findings += skillsCLIFindings(managedNames: managedNames, inspector: inspector, environment: environment)
-        findings += claudePluginFindings(managedNames: managedNames.filter { !skips($0, claudeMirror) }, environment: environment)
+        findings += skillsCLIFindings(managedNames: physicalNames, inspector: inspector, environment: environment)
+        let claudeNames = Set(managedNames.filter { !skips($0, claudeMirror) }.flatMap {
+            [$0, currentName($0), repo.manifest.installedName(for: $0)]
+        })
+        findings += claudePluginFindings(managedNames: claudeNames, environment: environment)
         findings += ClaudePlugins.findings(declared: repo.manifest.claudePlugins, environment: environment)
         return findings.sorted { ($0.severity, $0.check, $0.message) < ($1.severity, $1.check, $1.message) }
     }
@@ -145,7 +178,7 @@ public enum Doctor {
         guard let skills = readJSON(environment.skillsCLILock)?["skills"] as? [String: Any] else { return [] }
         var findings: [Finding] = []
         for name in skills.keys.sorted() {
-            if inspector.hubState(name) == .missing {
+            if inspector.hubState(physicalName: name) == .missing {
                 findings.append(Finding(severity: .warning, check: "skills-cli",
                                         message: "\(name): listed in .skill-lock.json but not installed; `laiaskills import --prune` removes the entry"))
             } else if managedNames.contains(name) {

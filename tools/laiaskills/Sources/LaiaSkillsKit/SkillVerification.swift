@@ -76,7 +76,7 @@ public enum SkillVerification {
         }
         // Filtering the run must not hide competing skills from the positive checks.
         let suite = Set(configured.map(\.skill))
-        let inspector = InstallInspector(agents: repo.agents, environment: environment)
+        let inspector = InstallInspector(agents: repo.agents, environment: environment, manifest: repo.manifest)
         let mirror = repo.agents.mirrors["claude"]?.url(home: environment.home)
         var roots = [inspector.hub]
         if agent == "claude", let mirror { roots.append(mirror) }
@@ -123,7 +123,8 @@ public enum SkillVerification {
                     return result("unavailable", response.status == 127 ? "CLI not found on PATH."
                                   : "CLI exited with status \(response.status). Check the configured CLI and model.")
                 }
-                let observed = try SkillTrace.observed(agent: agent, output: response.stdout, roots: roots)
+                let physical = try SkillTrace.observed(agent: agent, output: response.stdout, roots: roots)
+                let observed = Set(physical.map { inspector.recordedSkill(for: $0) ?? $0 }).sorted()
                 let matched = probe.shouldTrigger
                     ? suite.intersection(observed) == [probe.skill]
                     : !observed.contains(probe.skill)

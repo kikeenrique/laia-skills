@@ -659,6 +659,18 @@ One original-name negative control loaded its target unexpectedly, and another w
 inconclusive. All five proposed-name negative controls passed. The human owner's
 decision on configurable installation names remains open.
 
+The human owner approved the four developer-skill names from the experiment. The
+optional `installAs` field keeps the original manifest keys, source resolution and
+patch folders. The installer records the physical name and applied name mapping, renders
+standalone references in installed Markdown and Codex sidecars, and migrates hub copies
+and mirror links with backups. Patch capture reverses the recorded rendering. The verifier
+normalises observed local names to canonical keys. The macOS and Linux suites passed with
+113 library and 41 CLI tests on Linux. See [local skill names](../../README.md#local-skill-names).
+The migration refreshed 85 managed copies. A subsequent dry-run sync and doctor returned
+empty results. Codex's catalog preview showed the four new names and no original paths.
+The installed-name [live check](skill-name-audit.md#repeat-with-negative-controls) observed
+three of five intended loads, with two exclusive concurrency selections.
+
 ### Pending
 
 In priority order.

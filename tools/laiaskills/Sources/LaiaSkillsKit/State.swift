@@ -20,6 +20,10 @@ public struct InstallState: Codable, Sendable {
         public var workingTree: Bool?
         /// Patches applied on top of the pin: file name → git blob id of the patch.
         public var patches: [String: String]?
+        /// Physical folder name, when different from the canonical manifest key.
+        public var installedName: String?
+        /// Enabled aliases used to render the installed files.
+        public var renderedAliases: [String: String]?
 
         public init(source: String?, path: String?, commit: String?, tag: String?, tree: String?,
                     files: [String: String], installedAt: String, workingTree: Bool) {

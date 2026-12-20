@@ -7,6 +7,7 @@ struct LaiaSkills: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "laiaskills",
         abstract: "Manage agent skills pinned in this repo and installed into ~/.agents/skills.",
+        discussion: "Commands identify skills by their keys in skills.json. A skill’s installAs sets its local folder and frontmatter name.",
         subcommands: [
             ListCommand.self, ShowCommand.self, SourcesCommand.self, BrowseCommand.self, FindCommand.self,
             CheckCommand.self, DoctorCommand.self, VerifyInstructionsCommand.self, VerifySkillsCommand.self,
@@ -74,7 +75,7 @@ struct Context {
         environment = .current
         submodules = try Submodules.load(repo: repo.root)
         skills = SkillResolver.resolve(repo, submodules: submodules)
-        inspector = InstallInspector(agents: repo.agents, environment: environment)
+        inspector = InstallInspector(agents: repo.agents, environment: environment, manifest: repo.manifest)
     }
 
     /// `version` of a first-party plugin, from its plugin.json.
@@ -88,7 +89,9 @@ struct Context {
 
 /// A skill's state in one mirror, noting when the skill skips that mirror (`skipMirrors`).
 func mirrorLabel(_ name: String, mirror: (name: String, url: URL), entry: SkillEntry?, _ context: Context) -> String {
-    let state = context.inspector.mirrorState(name, in: mirror.url)
+    let state = entry == nil
+        ? context.inspector.mirrorState(physicalName: name, in: mirror.url)
+        : context.inspector.mirrorState(name, in: mirror.url)
     guard entry?.skips(mirror: mirror.name) == true else { return state.rawValue }
     return state == .linked ? "linked, but skipped (run sync)" : "skipped"
 }

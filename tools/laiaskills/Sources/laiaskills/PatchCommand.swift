@@ -18,7 +18,7 @@ struct PatchCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Third-party skill from skills.json.")
+    @Argument(help: "Canonical third-party skill key from skills.json.")
     var skill: String
 
     @Option(name: [.customShort("m"), .customLong("reason")], help: "Why the patch exists (also names the file).")
@@ -34,7 +34,8 @@ struct PatchCommand: ParsableCommand {
         if from == nil, installer.state.skills[skill] == nil { throw PatchError.notInstalled(skill) }
 
         let file = try Patches.save(skill: resolved, reason: reason, from: from.map { URL(fileURLWithPath: $0) },
-                                    repo: context.repo, hub: installer.hub, date: String(Installer.timestampDay()))
+                                    repo: context.repo, hub: installer.hub, date: String(Installer.timestampDay()),
+                                    record: installer.state.skills[skill])
         let path = relativePath(of: file, to: context.repo.root)
         try Git(context.repo.root).run("add", "--", path)
         let pin = try? Pins.pin(for: resolved, repo: context.repo.root)

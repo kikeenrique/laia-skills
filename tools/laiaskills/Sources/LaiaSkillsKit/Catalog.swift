@@ -90,6 +90,9 @@ public enum Catalog {
         if let entry = skills.first(where: { $0.key.lowercased() == result.skillId.lowercased() })?.value {
             return entry.source.lowercased() == path ? "managed" : "name taken"
         }
+        if skills.values.contains(where: { $0.installAs?.lowercased() == result.skillId.lowercased() }) {
+            return "name taken"
+        }
         return submodules.contains { $0.path.lowercased() == path } ? "source added" : "—"
     }
 }

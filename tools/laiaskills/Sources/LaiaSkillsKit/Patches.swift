@@ -24,6 +24,7 @@ public enum PatchError: Error, CustomStringConvertible {
     case notInstalled(String)
     case noEdits(String)
     case doesNotApply(String, String)
+    case ambiguousNames(String)
 
     public var description: String {
         switch self {
@@ -31,6 +32,8 @@ public enum PatchError: Error, CustomStringConvertible {
         case let .notInstalled(name): return "\(name) is not installed by laiaskills; run `laiaskills sync` first"
         case let .noEdits(name): return "the installed copy of \(name) has no edits to save as a patch"
         case let .doesNotApply(patch, detail): return "patch \(patch) does not apply: \(detail)"
+        case let .ambiguousNames(name):
+            return "\(name): installed names cannot be reversed unambiguously; use a canonical patch with --from"
         }
     }
 }
@@ -132,9 +135,9 @@ public enum Patches {
     /// place) and the pin with the existing patches, or the contents of `file`, which must apply on top of
     /// them. Returns the new patch file; staging and reinstalling are up to the caller.
     public static func save(skill: ResolvedSkill, reason: String, from file: URL?, repo: Repository,
-                            hub: URL, date: String) throws -> URL {
+                            hub: URL, date: String, record: InstallState.Record? = nil) throws -> URL {
         guard skill.entry.source != SkillEntry.firstParty else { throw PatchError.firstParty(skill.name) }
-        let parent = hub.appendingPathComponent(".laiaskills-patch-\(skill.name)-\(UUID().uuidString.prefix(8))")
+        let parent = repo.root.appendingPathComponent("tmp/.laiaskills-patch-\(skill.name)-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: parent) }
         let original = parent.appendingPathComponent("a")
         try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
@@ -148,9 +151,25 @@ public enum Patches {
             guard check.succeeded else { throw PatchError.doesNotApply(file.lastPathComponent, firstLine(check.stderr)) }
             body = try String(contentsOf: file, encoding: .utf8)
         } else {
-            let installed = hub.appendingPathComponent(skill.name)
+            let installed = hub.appendingPathComponent(record?.installedName ?? skill.name)
             guard FileManager.default.fileExists(atPath: installed.path) else { throw PatchError.notInstalled(skill.name) }
-            try FileManager.default.copyItem(at: installed, to: parent.appendingPathComponent("b"))
+            let edited = parent.appendingPathComponent("b")
+            try FileManager.default.copyItem(at: installed, to: edited)
+            if let aliases = record?.renderedAliases, !aliases.isEmpty {
+                let reversed = aliases.reduce(into: [String: String]()) { result, pair in
+                    result[pair.value] = pair.key
+                }
+                guard reversed.count == aliases.count else { throw PatchError.ambiguousNames(skill.name) }
+                // Check the canonical baseline and the round trip before translating edited files.
+                let check = parent.appendingPathComponent("check")
+                try FileManager.default.copyItem(at: original, to: check)
+                try SkillNaming.render(check, aliases: aliases)
+                try SkillNaming.render(check, aliases: reversed)
+                guard try Exporter.fingerprint(check) == Exporter.fingerprint(original) else {
+                    throw PatchError.ambiguousNames(skill.name)
+                }
+                try SkillNaming.render(edited, aliases: reversed)
+            }
             guard let changes = try diff(in: parent) else { throw PatchError.noEdits(skill.name) }
             body = changes
         }

@@ -28,8 +28,12 @@ public enum Importer {
               let skills = json["skills"] as? [String: [String: Any]] else { return [] }
         let ownRepo = (try? Git(repo.root).run("remote", "get-url", "origin")).flatMap { try? SourceSpec($0) }
 
+        let inspector = InstallInspector(agents: repo.agents, environment: environment, manifest: repo.manifest)
+        let managedFolders = Set(repo.manifest.skills.keys.flatMap {
+            [repo.manifest.installedName(for: $0), inspector.installedName(for: $0)]
+        })
         return skills.keys.sorted().map { name in
-            if repo.manifest.skills[name] != nil {
+            if repo.manifest.skills[name] != nil || managedFolders.contains(name) {
                 return ImportItem(name: name, disposition: .managed, source: nil, note: nil)
             }
             let entry = skills[name]!
@@ -85,10 +89,10 @@ public enum LockPruner {
     public static func plan(repo: Repository, inspector: InstallInspector, environment: Environment) -> [PruneItem] {
         guard let skills = try? lockSkills(environment).skills else { return [] }
         return skills.keys.sorted().compactMap { name in
-            switch inspector.hubState(name) {
+            switch inspector.hubState(physicalName: name) {
             case .missing, .brokenLink:
                 return PruneItem(name: name, reason: .notInstalled)
-            case .managed where repo.manifest.skills[name] != nil:
+            case .managed where inspector.recordedSkill(for: name).map({ repo.manifest.skills[$0] != nil }) == true:
                 return PruneItem(name: name, reason: .managed)
             default:
                 return nil

@@ -11,7 +11,7 @@ struct ListCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Only show skills whose name or source contains this text.")
+    @Argument(help: "Only show skills whose name, installAs, or source contains this text.")
     var filter: String?
 
     @Flag(help: "Also show skills in the hub that skills.json does not manage.")
@@ -19,6 +19,7 @@ struct ListCommand: ParsableCommand {
 
     struct Row: Codable {
         let name: String
+        let installAs: String?
         let source: String
         let version: String
         let hub: String
@@ -44,6 +45,7 @@ struct ListCommand: ParsableCommand {
             let patches = Patches.list(for: skill.name, repo: context.repo.root).count
             return Row(
                 name: skill.name,
+                installAs: skill.entry.installAs,
                 source: skill.entry.source,
                 version: version + (patches == 0 ? "" : " + \(patches) patch\(patches == 1 ? "" : "es")"),
                 hub: installer.status(of: skill).label,
@@ -54,16 +56,20 @@ struct ListCommand: ParsableCommand {
         }
 
         if all {
-            let managed = Set(context.repo.manifest.skills.keys)
+            let managed = Set(context.repo.manifest.skills.keys.flatMap {
+                [context.repo.manifest.installedName(for: $0), installer.installedName(for: $0)]
+            })
             for name in context.inspector.entries(in: context.inspector.hub) where !managed.contains(name) {
-                rows.append(Row(name: name, source: "(not managed)", version: "—",
-                                hub: context.inspector.hubState(name).rawValue,
+                rows.append(Row(name: name, installAs: nil, source: "(not managed)", version: "—",
+                                hub: context.inspector.hubState(physicalName: name).rawValue,
                                 mirrors: mirrorStates(name, context), status: "—", problem: nil))
             }
         }
 
         if let filter = filter?.lowercased() {
-            rows = rows.filter { $0.name.lowercased().contains(filter) || $0.source.lowercased().contains(filter) }
+            rows = rows.filter { $0.name.lowercased().contains(filter)
+                || $0.installAs?.lowercased().contains(filter) == true
+                || $0.source.lowercased().contains(filter) }
         }
 
         if options.json { return try printJSON(rows) }
@@ -73,7 +79,7 @@ struct ListCommand: ParsableCommand {
         ui.table(
             headers: ["Skill", "Source", "Version", "Installed"] + mirrorNames + ["Upstream"],
             rows: rows.map { row in
-                [row.name, row.source, row.version, row.hub] + mirrorNames.map { row.mirrors[$0] ?? "—" } + [row.status]
+                [row.name + (row.installAs.map { " → \($0)" } ?? ""), row.source, row.version, row.hub] + mirrorNames.map { row.mirrors[$0] ?? "—" } + [row.status]
             }
         )
         ui.warning(rows.compactMap { row in row.problem.map { "\(row.name): \($0)" } })

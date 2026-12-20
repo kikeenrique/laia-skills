@@ -78,8 +78,11 @@ public enum Browser {
             default: return (.installed, install.label)
             }
         }
-        let elsewhere = inspector.hubState(name) != .missing
-            || inspector.mirrors.contains { inspector.mirrorState(name, in: $0.url) != .missing }
+        if skills.contains(where: { $0.entry.installAs?.lowercased() == name }) {
+            return (.nameTaken, nil)
+        }
+        let elsewhere = inspector.hubState(physicalName: name) != .missing
+            || inspector.mirrors.contains { inspector.mirrorState(physicalName: name, in: $0.url) != .missing }
         return (elsewhere ? .otherTool : .available, nil)
     }
 

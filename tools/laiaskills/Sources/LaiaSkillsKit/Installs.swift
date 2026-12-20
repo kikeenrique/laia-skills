@@ -28,22 +28,44 @@ public struct InstallInspector: Sendable {
     public let mirrors: [(name: String, url: URL)]
     public let state: InstallState?
 
-    public init(agents: AgentsConfig, environment: Environment) {
+    private let manifest: SkillsManifest?
+
+    public init(agents: AgentsConfig, environment: Environment, manifest: SkillsManifest? = nil) {
+        self.manifest = manifest
         hub = agents.hub.url(home: environment.home)
         mirrors = agents.mirrors.keys.sorted().map { ($0, agents.mirrors[$0]!.url(home: environment.home)) }
         state = InstallState.load(environment)
     }
 
+    /// The recorded local folder, or the configured name before the first installation.
+    public func installedName(for canonical: String) -> String {
+        if let record = state?.skills[canonical] { return record.installedName ?? canonical }
+        return manifest?.installedName(for: canonical) ?? canonical
+    }
+
+    /// The canonical key of a recorded physical folder.
+    public func recordedSkill(for physical: String) -> String? {
+        state?.skills.first { ($0.value.installedName ?? $0.key) == physical }?.key
+    }
+
     public func hubState(_ name: String) -> HubState {
+        hubState(physicalName: installedName(for: name))
+    }
+
+    public func hubState(physicalName name: String) -> HubState {
         let entry = hub.appendingPathComponent(name)
         switch kind(of: entry) {
         case .none: return .missing
         case .link: return FileManager.default.fileExists(atPath: entry.path) ? .foreignLink : .brokenLink
-        case .other: return state?.skills[name] != nil ? .managed : .foreign
+        case .other: return recordedSkill(for: name) != nil ? .managed : .foreign
         }
     }
 
     public func mirrorState(_ name: String, in mirror: URL) -> MirrorState {
+        mirrorState(physicalName: installedName(for: name), in: mirror)
+    }
+
+    public func mirrorState(physicalName name: String, in mirror: URL) -> MirrorState {
         let entry = mirror.appendingPathComponent(name)
         switch kind(of: entry) {
         case .none: return .missing

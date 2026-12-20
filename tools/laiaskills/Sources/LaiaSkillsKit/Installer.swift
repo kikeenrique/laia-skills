@@ -69,13 +69,68 @@ public struct Installer {
 
     // MARK: Status
 
+    /// Physical name of the recorded copy, or the desired name if no copy has been installed.
+    public func installedName(for canonical: String) -> String {
+        guard let record = state.skills[canonical] else { return repo.manifest.installedName(for: canonical) }
+        return record.installedName ?? canonical
+    }
+
+    public func installedFolder(for canonical: String) -> URL {
+        hub.appendingPathComponent(installedName(for: canonical))
+    }
+
+    private func otherOwner(of physicalName: String, than canonical: String) -> String? {
+        state.skills.keys.sorted().first {
+            $0 != canonical && installedName(for: $0) == physicalName
+        }
+    }
+
+    private func ownershipProblem(for canonical: String, physicalName: String) -> String? {
+        otherOwner(of: physicalName, than: canonical).map {
+            "folder \(physicalName) is recorded for \($0); remove or migrate that skill first"
+        }
+    }
+
+    private func hasForeignTarget(_ skill: ResolvedSkill) -> Bool {
+        let desired = repo.manifest.installedName(for: skill.name)
+        let target = hub.appendingPathComponent(desired)
+        guard state.skills[skill.name] == nil || installedName(for: skill.name) != desired else { return false }
+        if entryExists(target) { return true }
+        guard needsAliasConsent(skill) else { return false }
+        return mirrors.contains { mirror in
+            guard !skill.entry.skips(mirror: mirror.name) else { return false }
+            let link = mirror.url.appendingPathComponent(desired)
+            let destination = relativeLink(from: mirror.url, to: target)
+            return entryExists(link) && (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != destination
+        }
+    }
+
+    private func needsAliasConsent(_ skill: ResolvedSkill) -> Bool {
+        let desired = repo.manifest.installedName(for: skill.name)
+        if state.skills[skill.name] == nil { return desired != skill.name }
+        return installedName(for: skill.name) != desired
+    }
+
     public func status(of skill: ResolvedSkill) -> InstallStatus {
-        let folder = hub.appendingPathComponent(skill.name)
+        let folder = installedFolder(for: skill.name)
+        let desired = repo.manifest.installedName(for: skill.name)
         // A disabled skill reports its real status only while laiaskills' copy is still there to remove.
         if skill.entry.isDisabled, state.skills[skill.name] == nil { return .disabled }
+        if let problem = ownershipProblem(for: skill.name, physicalName: installedName(for: skill.name)) {
+            return .error(problem)
+        }
+        guard let record = state.skills[skill.name] else {
+            return hasForeignTarget(skill) ? .foreign : .notInstalled
+        }
+        if entryExists(folder), let changed = editedFiles(folder: folder, record: record), !changed.isEmpty {
+            return .modified(changed)
+        }
+        if let problem = ownershipProblem(for: skill.name, physicalName: desired) { return .error(problem) }
+        if hasForeignTarget(skill) { return .foreign }
         guard FileManager.default.fileExists(atPath: folder.path) else { return .notInstalled }
-        guard let record = state.skills[skill.name] else { return .foreign }
-        if let changed = editedFiles(folder: folder, record: record), !changed.isEmpty { return .modified(changed) }
+        if installedName(for: skill.name) != desired || (record.renderedAliases ?? [:]) != repo.manifest.aliases {
+            return .notSynced
+        }
         if record.workingTree == true { return .workingTree }
         guard skill.problem == nil else { return .error(skill.problem!) }
         // Installed before plugin manifests and nested skills were left out of copies.
@@ -112,7 +167,8 @@ public struct Installer {
             case .notInstalled: action = .install
             case .foreign: action = .replaceForeign
             case .notSynced, .workingTree: action = .reinstall
-            case let .modified(files): action = force ? .reinstall : .skipModified(files)
+            case let .modified(files) where !force: action = .skipModified(files)
+            case .modified: action = hasForeignTarget(skill) ? .replaceForeign : .reinstall
             case .upToDate: action = mirrorsLinked(skill) ? .keep : .relink
             case let .error(message): action = .failed(message)
             }
@@ -129,15 +185,28 @@ public struct Installer {
 
     /// Exports the skill at its pin (or copies its working tree) into the hub, atomically, and links mirrors.
     @discardableResult
-    public mutating func install(_ skill: ResolvedSkill, workingTree: Bool = false) throws -> InstallState.Record {
+    public mutating func install(_ skill: ResolvedSkill, workingTree: Bool = false,
+                                 allowForeignMigration: Bool = false) throws -> InstallState.Record {
         if skill.entry.isDisabled {
             throw PinError.unresolved(skill.name, "disabled in skills.json; remove `\"disabled\": true` to install it")
+        }
+        let previousName = installedName(for: skill.name)
+        let desired = repo.manifest.installedName(for: skill.name)
+        let oldRecord = state.skills[skill.name]
+        let aliasMigration = needsAliasConsent(skill)
+        for physicalName in Set([previousName, desired]) {
+            if let problem = ownershipProblem(for: skill.name, physicalName: physicalName) {
+                throw PinError.unresolved(skill.name, problem)
+            }
+        }
+        if aliasMigration && hasForeignTarget(skill) && !allowForeignMigration {
+            throw PinError.unresolved(skill.name, "migration target \(desired) already exists; use sync or install to approve replacement")
         }
         try FileManager.default.createDirectory(at: hub, withIntermediateDirectories: true)
         let staging = hub.appendingPathComponent(".laiaskills-staging-\(skill.name)-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: staging) }
 
-        let record: InstallState.Record
+        var record: InstallState.Record
         if workingTree {
             guard skill.entry.source == SkillEntry.firstParty, let folder = skill.folder else {
                 throw PinError.unresolved(skill.name, "--working-tree only applies to first-party skills")
@@ -161,23 +230,67 @@ public struct Installer {
             record = installed
         }
 
-        let target = hub.appendingPathComponent(skill.name)
-        if entryExists(target) { try backUp(target, name: skill.name) }
-        try FileManager.default.moveItem(at: staging, to: target)
-        try linkMirrors(skill)
+        let aliases = repo.manifest.aliases
+        if !aliases.isEmpty {
+            try SkillNaming.render(staging, aliases: aliases)
+            record.files = try Exporter.fingerprint(staging)
+        }
+        record.installedName = desired == skill.name ? nil : desired
+        record.renderedAliases = aliases.isEmpty ? nil : aliases
 
-        state.skills[skill.name] = record
-        try state.save(environment)
+        let target = hub.appendingPathComponent(desired)
+        let previous = hub.appendingPathComponent(previousName)
+        let migrating = oldRecord != nil && previousName != desired
+        var moved: [(original: URL, backup: URL)] = []
+        var removedLinks: [(url: URL, destination: String)] = []
+        var targetInstalled = false
+        do {
+            if entryExists(target) {
+                moved.append((target, try backUp(target, name: skill.name, prune: false)))
+            }
+            try FileManager.default.moveItem(at: staging, to: target)
+            targetInstalled = true
+            if migrating {
+                if entryExists(previous) {
+                    moved.append((previous, try backUp(previous, name: skill.name, prune: false)))
+                }
+                for mirror in mirrors {
+                    let link = mirror.url.appendingPathComponent(previousName)
+                    let destination = relativeLink(from: mirror.url, to: previous)
+                    if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == destination {
+                        try FileManager.default.removeItem(at: link)
+                        removedLinks.append((link, destination))
+                    }
+                }
+            }
+            state.skills[skill.name] = record
+            try state.save(environment)
+        } catch {
+            state.skills[skill.name] = oldRecord
+            if targetInstalled { try? FileManager.default.removeItem(at: target) }
+            for item in moved.reversed() {
+                try? FileManager.default.moveItem(at: item.backup, to: item.original)
+            }
+            for link in removedLinks {
+                try? FileManager.default.createSymbolicLink(atPath: link.url.path, withDestinationPath: link.destination)
+            }
+            throw error
+        }
+        pruneBackups(skill.name)
+        try linkMirrors(skill, preserveForeignLinks: aliasMigration)
         return record
     }
 
     /// Moves the hub copy to backups, removes the mirror links to it, and forgets the skill. Links to
     /// anything else (e.g. in a mirror the skill skips) stay.
     public mutating func uninstall(_ name: String) throws {
-        let target = hub.appendingPathComponent(name)
+        guard state.skills[name] != nil else { return }
+        let physicalName = installedName(for: name)
+        if let problem = ownershipProblem(for: name, physicalName: physicalName) { throw PinError.unresolved(name, problem) }
+        let target = hub.appendingPathComponent(physicalName)
         if entryExists(target) { try backUp(target, name: name) }
         for mirror in mirrors {
-            let link = mirror.url.appendingPathComponent(name)
+            let link = mirror.url.appendingPathComponent(physicalName)
             let ours = relativeLink(from: mirror.url, to: target)
             if isSymlink(link), (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == ours {
                 try FileManager.default.removeItem(at: link)
@@ -189,8 +302,9 @@ public struct Installer {
 
     /// Makes `<mirror>/<name>` a relative symlink to the hub copy. Real folders there are backed up first.
     /// In mirrors the skill skips, removes a link to the hub copy and leaves anything else alone.
-    public func linkMirrors(_ skill: ResolvedSkill) throws {
-        let name = skill.name
+    public func linkMirrors(_ skill: ResolvedSkill, preserveForeignLinks: Bool = false) throws {
+        let name = installedName(for: skill.name)
+        if let problem = ownershipProblem(for: skill.name, physicalName: name) { throw PinError.unresolved(skill.name, problem) }
         let target = hub.appendingPathComponent(name)
         for mirror in mirrors {
             let link = mirror.url.appendingPathComponent(name)
@@ -202,7 +316,11 @@ public struct Installer {
             try FileManager.default.createDirectory(at: mirror.url, withIntermediateDirectories: true)
             if isSymlink(link) {
                 if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == destination { continue }
-                try FileManager.default.removeItem(at: link)
+                if preserveForeignLinks {
+                    try backUp(link, name: "\(mirror.name)-\(name)")
+                } else {
+                    try FileManager.default.removeItem(at: link)
+                }
             } else if entryExists(link) {
                 try backUp(link, name: "\(mirror.name)-\(name)")
             }
@@ -213,10 +331,11 @@ public struct Installer {
     /// Whether every mirror has exactly the link `linkMirrors` would leave: the hub link in mirrors the
     /// skill uses, none in the mirrors it skips.
     public func mirrorsLinked(_ skill: ResolvedSkill) -> Bool {
-        mirrors.allSatisfy { mirror in
-            let link = mirror.url.appendingPathComponent(skill.name)
-            if skill.entry.skips(mirror: mirror.name) { return !linksToHub(link, name: skill.name) }
-            let destination = relativeLink(from: mirror.url, to: hub.appendingPathComponent(skill.name))
+        let name = installedName(for: skill.name)
+        return mirrors.allSatisfy { mirror in
+            let link = mirror.url.appendingPathComponent(name)
+            if skill.entry.skips(mirror: mirror.name) { return !linksToHub(link, name: name) }
+            let destination = relativeLink(from: mirror.url, to: hub.appendingPathComponent(name))
             return (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == destination
         }
     }
@@ -228,7 +347,8 @@ public struct Installer {
 
     // MARK: Backups
 
-    func backUp(_ item: URL, name: String) throws {
+    @discardableResult
+    func backUp(_ item: URL, name: String, prune: Bool = true) throws -> URL {
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         var destination = backups.appendingPathComponent("\(name)-\(Self.timestamp(compact: true))")
         var counter = 1
@@ -237,7 +357,8 @@ public struct Installer {
             destination = backups.appendingPathComponent("\(name)-\(Self.timestamp(compact: true))-\(counter)")
         }
         try FileManager.default.moveItem(at: item, to: destination)
-        pruneBackups(name)
+        if prune { pruneBackups(name) }
+        return destination
     }
 
     /// Keeps the newest few backups per skill.

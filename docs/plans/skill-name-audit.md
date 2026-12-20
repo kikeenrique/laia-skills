@@ -161,6 +161,21 @@ review and concurrency review skills. The diagnostic name can be tested alongsid
 review name. Keep the public identifiers stable until the human owner decides on migration
 and the installer can preserve upstream resolution, patches and cross-skill references.
 
+The human owner approved the four proposed names. The manifest now sets `installAs`
+for `swiftui-view-patterns`, `swiftui-code-review`, `swift-concurrency-diagnostics`
+and `swift-concurrency-review` on their original keys. The CLI continues to operate on those
+canonical keys. See [local skill names](../../README.md#local-skill-names) for the installation
+and patch workflow.
+
+The first live run after global installation used the ten configured cases. Target selection
+was 3/5 and exclusive selection was 2/5. Both concurrency positives selected their intended
+skill exclusively, as did their corresponding negative controls when asked about the other
+concurrency task. The SwiftUI review selected its target with the specialist. The layout and
+state-update positives showed no load, leaving their negative controls inconclusive. There
+were zero unexpected loads of the target on the three eligible controls. The globally installed
+baseline before the rename had one of five expected loads. These runs differ from the
+project-local matched experiment, and the sample is too small to establish a population rate.
+
 ## Next comparisons
 
 Use the same small Swift project for both requests in each pair. Inspect the selected skill

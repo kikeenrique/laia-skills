@@ -14,8 +14,37 @@ public struct SkillsManifest: Codable, Sendable {
 }
 
 extension SkillsManifest {
+    public func installedName(for name: String) -> String {
+        skills[name]?.installAs ?? name
+    }
+
+    /// Canonical names mapped to their distinct local names for installed skills.
+    public var aliases: [String: String] {
+        Dictionary(uniqueKeysWithValues: skills.compactMap { name, entry in
+            guard !entry.isDisabled, let alias = entry.installAs, alias != name else { return nil }
+            return (name, alias)
+        })
+    }
+
+    /// Alias names reserve their spelling even when the skill is disabled.
+    public func validateInstallNames() throws {
+        var owners = Dictionary(uniqueKeysWithValues: skills.keys.map { ($0, $0) })
+        for name in skills.keys.sorted() {
+            guard let alias = skills[name]?.installAs else { continue }
+            guard alias.count <= 64,
+                  alias.range(of: #"\A[a-z0-9]+(-[a-z0-9]+)*\z"#, options: .regularExpression) != nil else {
+                throw ConfigError.invalidInstallName(name, alias)
+            }
+            if let owner = owners[alias], owner != name {
+                throw ConfigError.installNameCollision(alias, name, owner)
+            }
+            owners[alias] = name
+        }
+    }
+
     /// Writes skills.json in its hand-edited layout: one line per skill, sorted by name.
     public func write(to url: URL, schema: String = "./tools/config/schemas/skills.schema.json") throws {
+        try validateInstallNames()
         func quoted(_ text: String) -> String {
             let data = (try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes])) ?? Data()
             return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
@@ -24,6 +53,7 @@ extension SkillsManifest {
             let entry = skills[name]!
             var fields = ["\"source\": \(quoted(entry.source))"]
             if let path = entry.path { fields.append("\"path\": \(quoted(path))") }
+            if let alias = entry.installAs { fields.append("\"installAs\": \(quoted(alias))") }
             if let skip = entry.skipMirrors {
                 fields.append("\"skipMirrors\": [\(skip.map(quoted).joined(separator: ", "))]")
             }
@@ -55,12 +85,16 @@ public struct SkillEntry: Codable, Sendable, Equatable {
     /// Kept in skills.json (pinned, checked, upgraded) but installed nowhere: `sync` removes the hub copy
     /// and its mirror links, and `install` refuses it. Nil or false: installed as usual.
     public var disabled: Bool?
+    /// Optional local name used in the hub and mirror folders, independent of the source name.
+    public var installAs: String?
 
-    public init(source: String, path: String? = nil, skipMirrors: [String]? = nil, disabled: Bool? = nil) {
+    public init(source: String, path: String? = nil, skipMirrors: [String]? = nil, disabled: Bool? = nil,
+                installAs: String? = nil) {
         self.source = source
         self.path = path
         self.skipMirrors = skipMirrors
         self.disabled = disabled
+        self.installAs = installAs
     }
 
     public static let firstParty = "first-party"
@@ -111,6 +145,8 @@ public func expandTilde(_ path: String, home: URL) -> URL {
 public enum ConfigError: Error, CustomStringConvertible {
     case repoNotFound(URL)
     case unreadable(URL, Error)
+    case invalidInstallName(String, String)
+    case installNameCollision(String, String, String)
 
     public var description: String {
         switch self {
@@ -118,6 +154,10 @@ public enum ConfigError: Error, CustomStringConvertible {
             return "No skills.json found in \(start.path) or any parent folder. Run inside the skills repo or pass --repo."
         case let .unreadable(url, error):
             return "Cannot read \(url.lastPathComponent): \(error)"
+        case let .invalidInstallName(name, alias):
+            return "skills.json: \(name) installAs '\(alias)' must be lowercase hyphen-case (at most 64 characters)"
+        case let .installNameCollision(alias, name, owner):
+            return "skills.json: \(name) installAs '\(alias)' conflicts with \(owner)"
         }
     }
 }
@@ -134,6 +174,7 @@ public struct Repository: Sendable {
     public init(root: URL) throws {
         self.root = root.standardizedFileURL
         manifest = try Self.decode(SkillsManifest.self, at: self.root.appendingPathComponent(Self.manifestFile))
+        try manifest.validateInstallNames()
         agents = try Self.decode(AgentsConfig.self, at: self.root.appendingPathComponent(Self.agentsFile))
     }
 

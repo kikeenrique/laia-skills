@@ -35,11 +35,17 @@ struct AddCommand: ParsableCommand {
         let repo = try options.repository()
         let ui = NooraUI()
 
+        let requested = skills + (spec.skill.map { [$0] } ?? [])
+        if let conflicting = requested.first(where: { name in
+            repo.manifest.skills.contains { key, entry in key != name.lowercased() && entry.installAs == name.lowercased() }
+        }) {
+            throw CommandError("`\(conflicting)` is reserved as another skill’s installAs in skills.json")
+        }
+
         let tag = try Adder.addSource(spec, repo: repo.root, shallow: shallow)
         let available = Adder.skills(in: spec.submodulePath, repo: repo.root)
         guard !available.isEmpty else { throw EditError.noSkills(spec.submodulePath) }
 
-        let requested = skills + (spec.skill.map { [$0] } ?? [])
         if path != nil, requested.count != 1 { throw ValidationError("--path needs exactly one skill (--skill or owner/repo@skill).") }
         let chosen: [(name: String, path: String)]
         if let path, let name = requested.first {
@@ -162,7 +168,7 @@ struct ShowCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Skill from skills.json.")
+    @Argument(help: "Canonical skill key from skills.json.")
     var skill: String
 
     @Flag(help: "Reveal the installed copy (or the source folder) in the file manager.")
@@ -170,6 +176,7 @@ struct ShowCommand: ParsableCommand {
 
     struct Details: Codable {
         let name: String
+        let installAs: String?
         let description: String?
         let source: String
         let sourceFolder: String?
@@ -184,7 +191,8 @@ struct ShowCommand: ParsableCommand {
         let context = try Context(options)
         guard let resolved = try select([skill], from: context.skills).first else { return }
         let installer = Installer(repo: context.repo, environment: context.environment)
-        let hubFolder = installer.hub.appendingPathComponent(skill)
+        let installedName = installer.installedName(for: skill)
+        let hubFolder = installer.hub.appendingPathComponent(installedName)
         let installed = FileManager.default.fileExists(atPath: hubFolder.path)
         let skillFile = (installed ? hubFolder : resolved.folder)?.appendingPathComponent("SKILL.md")
         let text = skillFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
@@ -192,6 +200,7 @@ struct ShowCommand: ParsableCommand {
 
         let details = Details(
             name: skill,
+            installAs: resolved.entry.installAs,
             description: text.flatMap { SkillDiscovery.frontmatterValue("description", in: $0) },
             source: resolved.entry.source,
             sourceFolder: resolved.folder.map { relativePath(of: $0, to: context.repo.root) },
@@ -199,7 +208,7 @@ struct ShowCommand: ParsableCommand {
             status: installer.status(of: resolved).label,
             hub: hubFolder.path,
             mirrors: Dictionary(uniqueKeysWithValues: context.inspector.mirrors.map {
-                ($0.name, "\($0.url.appendingPathComponent(skill).path) (\(mirrorLabel(skill, mirror: $0, entry: resolved.entry, context)))")
+                ($0.name, "\($0.url.appendingPathComponent(installedName).path) (\(mirrorLabel(skill, mirror: $0, entry: resolved.entry, context)))")
             }),
             patches: Patches.list(for: skill, repo: context.repo.root).map { $0.name + ($0.reason.map { ": \($0)" } ?? "") }
         )
@@ -220,6 +229,7 @@ struct ShowCommand: ParsableCommand {
             ["Status", details.status],
             ["Hub", details.hub],
         ]
+        if let installAs = details.installAs { rows.insert(["Install as", installAs], at: 1) }
         for mirror in details.mirrors.keys.sorted() {
             rows.append(["Mirror \(mirror)", details.mirrors[mirror] ?? "—"])
         }

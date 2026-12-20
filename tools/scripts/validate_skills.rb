@@ -425,13 +425,24 @@ def validate_laiaskills_configs(skill_dirs)
     skills = manifest["skills"]
     if skills.is_a?(Hash)
       submodules = submodule_paths
+      name_owners = skills.keys.to_h { |name| [name, name] }
       skills.each do |name, entry|
         error("#{rel}: skill name `#{name}` must be lowercase hyphen-case") unless name.match?(SKILL_NAME_RE)
         unless entry.is_a?(Hash) && entry["source"].is_a?(String)
           error("#{rel}: `#{name}` needs a string `source`")
           next
         end
-        unexpected_keys("#{rel} `#{name}`", entry, %w[source path skipMirrors disabled])
+        unexpected_keys("#{rel} `#{name}`", entry, %w[source path installAs skipMirrors disabled])
+        if entry.key?("installAs")
+          alias_name = entry["installAs"]
+          if !alias_name.is_a?(String) || alias_name.length > 64 || !alias_name.match?(SKILL_NAME_RE)
+            error("#{rel}: `#{name}` installAs must be lowercase hyphen-case (at most 64 characters)")
+          elsif name_owners.key?(alias_name) && name_owners[alias_name] != name
+            error("#{rel}: `#{name}` installAs `#{alias_name}` conflicts with `#{name_owners[alias_name]}`")
+          else
+            name_owners[alias_name] = name
+          end
+        end
         error("#{rel}: `#{name}` disabled must be true (leave it out to enable)") if entry.key?("disabled") && entry["disabled"] != true
         source = entry["source"]
         if !source.match?(SOURCE_RE)

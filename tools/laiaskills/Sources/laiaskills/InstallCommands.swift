@@ -9,7 +9,7 @@ struct SyncCommand: ParsableCommand {
         discussion: """
         Installs missing skills, re-copies skills whose pin moved, replaces copies installed by other tools \
         (backups kept), and removes skills no longer in skills.json or marked `"disabled": true` there. \
-        Copies edited in place are skipped \
+        Changes to installAs migrate existing skills to their new local names. Copies edited in place are skipped \
         unless --force. Also repairs mirror links, including removing them from mirrors a skill skips \
         (`skipMirrors` in skills.json). A full sync also installs global agent instructions. \
         Naming skills skips instructions. Neither --force nor --yes replaces local instruction edits.
@@ -18,7 +18,7 @@ struct SyncCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Only sync these skills (no removals).")
+    @Argument(help: "Only sync these canonical skill keys (no removals).")
     var skills: [String] = []
 
     @Flag(help: "Sync global agent instructions without changing skills.")
@@ -87,7 +87,7 @@ struct SyncCommand: ParsableCommand {
             do {
                 switch step.action {
                 case .install, .reinstall, .replaceForeign:
-                    try installer.install(byName[step.name]!)
+                    try installer.install(byName[step.name]!, allowForeignMigration: step.action == .replaceForeign)
                     report.append(Step(name: step.name, action: Self.describe(step).action, detail: nil))
                 case .relink:
                     try installer.linkMirrors(byName[step.name]!)
@@ -168,7 +168,7 @@ struct InstallCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Skills from skills.json to install.")
+    @Argument(help: "Canonical skill keys from skills.json to install.")
     var skills: [String]
 
     @Flag(name: .customLong("working-tree"), help: "Copy uncommitted first-party edits, for testing.")
@@ -199,7 +199,8 @@ struct InstallCommand: ParsableCommand {
 
         var installed: [InstallState.Record] = []
         for skill in targets {
-            installed.append(try installer.install(skill, workingTree: workingTree))
+            installed.append(try installer.install(skill, workingTree: workingTree,
+                                                   allowForeignMigration: overwritten.contains { $0.name == skill.name }))
         }
         if options.json { return try printJSON(Dictionary(uniqueKeysWithValues: zip(skills, installed))) }
         ui.success("Installed \(targets.map(\.name).joined(separator: ", ")).")
@@ -218,7 +219,7 @@ struct RemoveCommand: ParsableCommand {
 
     @OptionGroup var options: GlobalOptions
 
-    @Argument(help: "Skill to remove.")
+    @Argument(help: "Canonical skill key from skills.json to remove.")
     var skill: String
 
     @Flag(name: .customLong("keep-source"), help: "Keep the source submodule even if no skill uses it.")

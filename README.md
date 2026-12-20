@@ -67,6 +67,21 @@ file); see `mise run laiaskills --help`. A skill can skip an agent's folder with
 `skills.json`, for one that agent already gets another way, and `"claudePlugins"` lists the Claude
 Code plugins that should be installed, so `doctor` can spot missing or unexpected ones.
 
+### Local skill names
+
+Set `installAs` on a skill entry in `skills.json` to choose the name exposed to agents.
+For example, the `swiftui-pro` entry installs as `swiftui-code-review`. The original key
+continues to identify the upstream skill, its patches, verification cases and commands such as
+`show swiftui-pro`, `patch swiftui-pro` and `upgrade swiftui-pro`. `list` shows both names.
+
+Local names must be distinct lowercase hyphen-case identifiers of at most 64 characters.
+Run a full `sync` after adding, changing or removing an `installAs` value. It migrates the
+managed folder and mirror links, keeps backups, and refreshes standalone skill-name references
+in installed Markdown and Codex sidecars. It preserves repository names, URLs and file paths.
+Changing the name mapping schedules a refresh of enabled skills. Edited copies are handled
+by the existing `sync` conflict workflow. Existing patches remain relative to the original
+source, and patch capture translates rendered names back to their canonical spelling.
+
 ### Global agent instructions
 
 A full `sync` installs [the human owner's shared rules](tools/config/global-agents.md) in
