@@ -639,6 +639,12 @@ no target load on either runbook request. Both incident-message controls were in
 so no false-positive rate was available. The [name comparison](skill-name-audit.md) used
 project-local skill copies and different prompts. The two runs cannot establish a naming effect.
 
+A subsequent [location comparison](skill-name-audit.md#installed-versus-project-local-skills)
+held the four positive prompts, fixture and skill contents constant. Codex loaded the
+target in two of four globally installed cases and three of four project-local cases.
+The runbook request accounted for the difference. Keep the shared installation while
+evaluating the remaining selection questions.
+
 ### Pending
 
 In priority order.

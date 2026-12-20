@@ -56,6 +56,34 @@ showed no loads. This experiment also changed the prompts and skill locations, s
 isolate the effect of adding project files. Repeat the writing comparisons across projects
 before changing identifiers. Keep the existing audit name unless further tests show a benefit.
 
+## Installed versus project-local skills
+
+The four positive Finch probes from [skill-probes.json](../../tools/config/skill-probes.json)
+ran once per location in Codex CLI 0.179.0. All eight sessions completed successfully.
+Both conditions used fresh Git repositories, identical fixture files, identical skill contents,
+the same configured provider and the same prompts and response instructions.
+The project-local condition used full copies in `.agents/skills` and disabled the four
+corresponding global paths through a process-level configuration override. Local prompt
+previews confirmed each expected path was listed and the alternative path was absent.
+The location order alternated between pairs.
+
+| Positive case | Global skills read | Project-local skills read |
+|---|---|---|
+| Incident runbook | None observed | `documentation` |
+| Diátaxis guide | `documentation`, `documentation-writer` | `documentation`, `documentation-writer` |
+| CLI documentation drift | None observed | None observed |
+| Swift symbol comment | `swift-docc` | `swift-docc` |
+
+Target selection was 2/4 globally and 3/4 locally. One case in each group opened both writing
+skills. A successful command had to name the skill file and return the installed frontmatter
+and first nonempty body line. Every session showed a read of relevant fixture content.
+The run covered positive cases only and did not score answer quality.
+
+The difference comes from a single runbook request. This sample leaves the effect of
+installation location uncertain. Keep the existing shared installation and prioritise
+the skill comparisons below. Revisit location if repeated trials reproduce a material
+difference. Selection can vary across both locations.
+
 ## Next comparisons
 
 Use the same small Swift project for both requests in each pair. Inspect the selected skill
