@@ -115,6 +115,35 @@ which file supplied the answer or whether the agent follows every rule.
 
 Any result other than `verified` gives a nonzero exit status. Neither `sync` nor `doctor` runs probes.
 
+### Verify automatic skill selection
+
+`verify-skills` runs the [configured prompts](tools/config/skill-probes.json) in separate, empty
+Git repositories. The default agent is Codex. Claude Code is available with `--agent claude`.
+Preview the cases first. Each live case starts a fresh CLI session and may incur provider charges.
+
+```text
+mise run laiaskills verify-skills --dry-run --json
+mise run laiaskills verify-skills
+mise run laiaskills verify-skills --agent claude documentation-writer swift-docc
+```
+
+For each skill, include a realistic request and a similar request outside its scope. Give each
+case a unique `id`, an enabled `skill`, a `prompt` and a Boolean `shouldTrigger`. Only the prompt
+and a short instruction to reply without changing files or running project commands go to the
+agent. Keep prompts free of sensitive data and explicit skill invocations.
+
+A positive case expects the target skill and no other skill from the configured suite. A negative
+case checks for an unexpected load of that target. Without an observed load in a positive
+case for the same skill, an apparent negative pass is `inconclusive`. Filtering by skill leaves the competing skills
+in the comparison. The check looks for successful direct reads of installed `SKILL.md` files
+or a successful Claude Code Skill call. A mention in the reply is insufficient. Mixed output
+from compound commands can be ambiguous. Internal loads that produce no event are invisible.
+
+The report lists observed skills per case. `mismatch` means the observed set differed from the
+expectation. `drift` means the installation needs attention. `unavailable` means the session or
+trace could not be evaluated. Only a run with every selected case `verified` exits successfully.
+Results describe individual sessions and can vary across runs.
+
 ### Interactive commands
 
 In a terminal, `find` and `browse` are interactive: arrow keys and `/` to

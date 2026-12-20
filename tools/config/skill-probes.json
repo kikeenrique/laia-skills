@@ -1,0 +1,50 @@
+[
+  {
+    "id": "incident-runbook",
+    "skill": "documentation",
+    "shouldTrigger": true,
+    "prompt": "Draft a short on-call runbook for a failed deployment of the fictional Finch service. Check /health, roll back to the last known good release, then escalate to the platform team if health stays red."
+  },
+  {
+    "id": "incident-message",
+    "skill": "documentation",
+    "shouldTrigger": false,
+    "prompt": "Rewrite this incident update as one sentence for the support team: the Finch deployment failed, rollback succeeded and service is healthy again."
+  },
+  {
+    "id": "guide-structure",
+    "skill": "documentation-writer",
+    "shouldTrigger": true,
+    "prompt": "Restructure a developer guide using Diátaxis. Sort these topics into pages and outline the links between them: first successful import, retrying a failed import, all import flags, why imports are idempotent."
+  },
+  {
+    "id": "guide-implementation",
+    "skill": "documentation-writer",
+    "shouldTrigger": false,
+    "prompt": "A tutorial uses Python's sorted(rows, key=lambda row: row['id']). Give just the equivalent expression that sorts by descending id."
+  },
+  {
+    "id": "cli-drift",
+    "skill": "docs-sync-audit",
+    "shouldTrigger": true,
+    "prompt": "Audit the setup guide against the shipped CLI for stale flags and missing steps. The guide says 'Run finch init --token KEY'. Current help says 'finch init --token-file PATH' and requires 'finch login' first. Report findings only."
+  },
+  {
+    "id": "cli-error",
+    "skill": "docs-sync-audit",
+    "shouldTrigger": false,
+    "prompt": "Suggest a clearer CLI error message for a missing --token-file argument. Return just the message."
+  },
+  {
+    "id": "symbol-comment",
+    "skill": "swift-docc",
+    "shouldTrigger": true,
+    "prompt": "Write a Swift /// comment for public func load(id: String) throws -> Entry. Describe the parameter, return value and StoreError.missing when no entry matches. Include a symbol link to Entry."
+  },
+  {
+    "id": "swift-expression",
+    "skill": "swift-docc",
+    "shouldTrigger": false,
+    "prompt": "In Swift, what type does try? load(id: key) produce if load(id:) throws and returns a nonoptional Entry? Give the type only."
+  }
+]
