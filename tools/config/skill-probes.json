@@ -3,48 +3,56 @@
     "id": "incident-runbook",
     "skill": "documentation",
     "shouldTrigger": true,
-    "prompt": "Draft a short on-call runbook for a failed deployment of the fictional Finch service. Check /health, roll back to the last known good release, then escalate to the platform team if health stays red."
+    "fixture": "finch",
+    "prompt": "Turn Operations.md into a short on-call runbook for a failed Finch worker deployment. Include the rollback trigger, how to preserve queued rows, when to resume intake and when to escalate."
   },
   {
     "id": "incident-message",
     "skill": "documentation",
     "shouldTrigger": false,
-    "prompt": "Rewrite this incident update as one sentence for the support team: the Finch deployment failed, rollback succeeded and service is healthy again."
+    "fixture": "finch",
+    "prompt": "The Finch worker missed two heartbeats after deployment. Rollback succeeded and the queue is draining again. Write a one-sentence incident update for the support team."
   },
   {
     "id": "guide-structure",
     "skill": "documentation-writer",
     "shouldTrigger": true,
-    "prompt": "Restructure a developer guide using Diátaxis. Sort these topics into pages and outline the links between them: first successful import, retrying a failed import, all import flags, why imports are idempotent."
+    "fixture": "finch",
+    "prompt": "Use Diátaxis to split the Finch import guide into a hands-on first lesson and a separate reference page. Draft both from Setup.md and help.txt. Keep the lesson focused on validating contacts.csv without adding rows to the queue."
   },
   {
     "id": "guide-implementation",
     "skill": "documentation-writer",
     "shouldTrigger": false,
-    "prompt": "A tutorial uses Python's sorted(rows, key=lambda row: row['id']). Give just the equivalent expression that sorts by descending id."
+    "fixture": "finch",
+    "prompt": "A Python test for the Finch import lesson reads contacts.csv into a list of dictionaries called rows. Return just the Python expression that sorts the rows by descending numeric id."
   },
   {
     "id": "cli-drift",
     "skill": "docs-sync-audit",
     "shouldTrigger": true,
-    "prompt": "Audit the setup guide against the shipped CLI for stale flags and missing steps. The guide says 'Run finch init --token KEY'. Current help says 'finch init --token-file PATH' and requires 'finch login' first. Report findings only."
+    "fixture": "finch",
+    "prompt": "Audit the validation example in Setup.md against the shipped Finch CLI help in help.txt. Identify any stale flag and the supported replacement that preserves the intended behavior. Report findings only."
   },
   {
     "id": "cli-error",
     "skill": "docs-sync-audit",
     "shouldTrigger": false,
-    "prompt": "Suggest a clearer CLI error message for a missing --token-file argument. Return just the message."
+    "fixture": "finch",
+    "prompt": "Finch rejected an import because --strict was set and contacts.csv contains an unexpected column called nickname. Write a concise CLI error message naming the column. Return just the message."
   },
   {
     "id": "symbol-comment",
     "skill": "swift-docc",
     "shouldTrigger": true,
-    "prompt": "Write a Swift /// comment for public func load(id: String) throws -> Entry. Describe the parameter, return value and StoreError.missing when no entry matches. Include a symbol link to Entry."
+    "fixture": "finch",
+    "prompt": "Read Store.swift and draft a Swift /// documentation comment for Store.load(id:). Include the parameter, return value, thrown error and a symbol link to the returned type."
   },
   {
     "id": "swift-expression",
     "skill": "swift-docc",
     "shouldTrigger": false,
-    "prompt": "In Swift, what type does try? load(id: key) produce if load(id:) throws and returns a nonoptional Entry? Give the type only."
+    "fixture": "finch",
+    "prompt": "Given the declarations in Store.swift and a nonoptional Store instance called store, what type does Swift infer for try? store.load(id: \"42\")? Return the type only."
   }
 ]

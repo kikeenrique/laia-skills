@@ -117,32 +117,45 @@ Any result other than `verified` gives a nonzero exit status. Neither `sync` nor
 
 ### Verify automatic skill selection
 
-`verify-skills` runs the [configured prompts](tools/config/skill-probes.json) in separate, empty
-Git repositories. The default agent is Codex. Claude Code is available with `--agent claude`.
-Preview the cases first. Each live case starts a fresh CLI session and may incur provider charges.
+`verify-skills` runs the [configured prompts](tools/config/skill-probes.json) in fresh Git
+repositories. The eight documentation cases use a [fictional import service](tools/config/skill-fixtures/finch).
+Codex is the default agent. Select Claude Code with `--agent claude`.
+Each trial repeats all selected cases once, with a new session per case. The default is one trial
+and the maximum is 20. Preview the session count first because providers may charge for each call.
 
 ```text
-mise run laiaskills verify-skills --dry-run --json
+mise run laiaskills verify-skills --trials 2 --dry-run
 mise run laiaskills verify-skills
-mise run laiaskills verify-skills --agent claude documentation-writer swift-docc
+mise run laiaskills verify-skills --agent claude --trials 3 --json --summary documentation-writer swift-docc
 ```
 
 For each skill, include a realistic request and a similar request outside its scope. Give each
-case a unique `id`, an enabled `skill`, a `prompt` and a Boolean `shouldTrigger`. Only the prompt
-and a short instruction to reply without changing files or running project commands go to the
-agent. Keep prompts free of sensitive data and explicit skill invocations.
+case a unique `id`, an enabled `skill`, a `prompt` and a Boolean `shouldTrigger`. The optional
+`fixture` names a directory under `tools/config/skill-fixtures/`. Without it the repository starts
+empty. Use only synthetic UTF-8 `.swift`, `.txt` and `.md` files. Each fixture can contain up to
+32 entries including directories and 64 KiB of text. Hidden paths and links are rejected.
+Keep sensitive data and explicit skill invocations out of both prompts and fixtures. The agent
+can inspect the files and receives instructions to reply in chat without editing or executing project code.
 
 A positive case expects the target skill and no other skill from the configured suite. A negative
 case checks for an unexpected load of that target. Without an observed load in a positive
-case for the same skill, an apparent negative pass is `inconclusive`. Filtering by skill leaves the competing skills
-in the comparison. The check looks for successful direct reads of installed `SKILL.md` files
+case for the same skill across the run, an apparent negative pass is `inconclusive`.
+Filtering by skill leaves the competing skills in the comparison. The check looks for
+successful reads of installed `SKILL.md` files
 or a successful Claude Code Skill call. A mention in the reply is insufficient. Mixed output
 from compound commands can be ambiguous. Internal loads that produce no event are invisible.
 
 The report lists observed skills per case. `mismatch` means the observed set differed from the
 expectation. `drift` means the installation needs attention. `unavailable` means the session or
 trace could not be evaluated. Only a run with every selected case `verified` exits successfully.
-Results describe individual sessions and can vary across runs.
+The text summary counts target loads on positive cases (selection) and on negative cases
+(false positives). A target loaded alongside another configured skill counts toward selection
+and overlap. It still fails the strict positive check. Inspect `extras` to see which other
+configured skills loaded. Extra reads can be useful on mixed tasks.
+
+Only `verified` and `mismatch` rows enter the rates. The report counts other rows as excluded.
+`--json` returns the trial rows. Add `--summary` to receive an object with `results` and
+`summary`. JSON rates are fractions from 0 to 1 and are omitted when no cases qualified.
 
 ### Interactive commands
 

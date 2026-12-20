@@ -22,11 +22,19 @@ import Testing
               exit 1
             fi
             case "$*" in
+              *"Inspect the guide"*)
+                [ "$(cat Guide.md)" = "Example project" ] || exit 2
+                [ ! -e marker ] || exit 3
+                touch marker
+                trigger=yes ;;
               *"Draft a runbook"*) trigger=yes ;;
-              *) trigger=no ;;
+              *) [ ! -e Guide.md ] || exit 4; trigger=no ;;
             esac
             if [ -f "$HOME/skip" ]; then trigger=no; fi
             if [ -f "$HOME/always" ]; then trigger=yes; fi
+            if [ "$trigger" = yes ] && [ -f "$HOME/once" ]; then
+              if [ -f "$HOME/seen" ]; then trigger=no; else touch "$HOME/seen"; fi
+            fi
             if [ "\#(agent)" = codex ]; then
               if [ "$trigger" = yes ]; then
                 printf '{"type":"item.completed","item":{"type":"command_execution","command":"cat %s/.agents/skills/alpha/SKILL.md","exit_code":0,"status":"completed","aggregated_output":"---\\nname: alpha\\ndescription: \\"Test skill.\\"\\n---\\n\\n# alpha\\n"}}\n' "$HOME"
@@ -37,6 +45,10 @@ import Testing
               if [ "$trigger" = yes ]; then
                 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"call1","name":"Skill","input":{"skill":"alpha"}}]}}'
                 echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"call1","is_error":false,"content":"Launching skill: alpha"}]}}'
+                if [ -f "$HOME/overlap" ]; then
+                  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"call2","name":"Skill","input":{"skill":"beta"}}]}}'
+                  echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"call2","is_error":false}]}}'
+                fi
               fi
               echo '{"type":"result","subtype":"success","is_error":false,"result":"Done"}'
             fi
@@ -65,7 +77,110 @@ import Testing
         #expect(try runCLI("verify-skills", "alpha", "unknown").status != 0)
         #expect(try runCLI("verify-skills", "alpha", "alpha").status != 0)
         #expect(try runCLI("verify-skills", "--agent", "unknown").status != 0)
+        for value in ["0", "21", "many"] {
+            #expect(try runCLI("verify-skills", "--trials", value).status != 0)
+        }
         #expect(!setup.fixture.exists("home/calls"))
+    }
+
+    private func configureProject(_ fixture: String) throws {
+        try setup.fixture.write("repo/tools/config/skill-probes.json", """
+        [
+          {"id":"guide","skill":"alpha","shouldTrigger":true,"prompt":"Inspect the guide.","fixture":"\(fixture)"},
+          {"id":"note","skill":"alpha","shouldTrigger":false,"prompt":"Rewrite a greeting."},
+          {"id":"other","skill":"beta","shouldTrigger":true,"prompt":"Check available flags."}
+        ]
+        """)
+    }
+
+    @Test func repeatedPreviewAndFreshProjectsHonorTheSkillFilter() throws {
+        try sync()
+        try configureProject("example")
+        try setup.fixture.write("repo/tools/config/skill-fixtures/example/Guide.md", "Example project")
+        let text = try runCLI("verify-skills", "alpha", "--trials", "2", "--dry-run")
+        #expect(text.stdout.contains("4 planned codex sessions"))
+        #expect(text.stdout.contains("example"))
+        let preview = try runCLI("verify-skills", "alpha", "--trials", "2", "--dry-run", "--json")
+        let cases = try preview.jsonArray()
+        #expect(cases.compactMap { $0["trial"] as? Int } == [1, 1, 2, 2])
+        #expect(cases.compactMap { $0["id"] as? String } == ["guide", "note", "guide", "note"])
+        #expect(cases.compactMap { $0["fixture"] as? String } == ["example", "example"])
+        #expect(!setup.fixture.exists("home/calls"))
+        let live = try runCLI("verify-skills", "alpha", "--trials", "2", "--json")
+        try #require(live.status == 0, "\(live.stdout) \(live.stderr)")
+        #expect(try live.jsonArray().compactMap { $0["trial"] as? Int } == [1, 1, 2, 2])
+        #expect(try setup.fixture.read("home/calls") == "codex\ncodex\ncodex\ncodex\n")
+        #expect(!setup.fixture.exists("repo/tools/config/skill-fixtures/example/marker"))
+    }
+
+    @Test func filteredSkillsStillCountAsOverlaps() throws {
+        try #require(try runCLI("sync", "alpha", "beta").status == 0)
+        try configureProject("example")
+        try setup.fixture.write("repo/tools/config/skill-fixtures/example/Guide.md", "Example project")
+        try setup.fixture.write("home/overlap", "")
+        let result = try runCLI("verify-skills", "alpha", "--agent", "claude", "--trials", "2", "--summary", "--json")
+        #expect(result.status == 1)
+        let report = try result.jsonObject()
+        let rows = try #require(report["results"] as? [[String: Any]])
+        #expect(rows.compactMap { $0["extras"] as? [String] } == [["beta"], [], ["beta"], []])
+        let summary = try #require(report["summary"] as? [[String: Any]])
+        try #require(summary.count == 1)
+        let row = summary[0]
+        #expect(row["skill"] as? String == "alpha")
+        #expect(row["hits"] as? Int == 2)
+        #expect(row["positives"] as? Int == 2)
+        #expect(row["negatives"] as? Int == 2)
+        #expect(row["falseHits"] as? Int == 0)
+        #expect(row["overlaps"] as? Int == 2)
+        #expect(row["excluded"] as? Int == 0)
+        #expect(row["selectionRate"] as? Double == 1)
+        #expect(row["falsePositiveRate"] as? Double == 0)
+    }
+
+    @Test func invalidFixtureStopsBeforeAnyProviderCall() throws {
+        try sync()
+        let root = "repo/tools/config/skill-fixtures"
+        try setup.fixture.write("\(root)/unsafe/script.sh", "exit 1")
+        try setup.fixture.write("\(root)/linked/guide.md", "Example project")
+        try setup.fixture.symlink("\(root)/linked/alias.md", to: "guide.md")
+        try setup.fixture.write("\(root)/large/guide.md", String(repeating: "a", count: 64 * 1024))
+        try setup.fixture.write("\(root)/large/extra.txt", "b")
+        try setup.fixture.write("\(root)/hidden/guide.md", "Example project")
+        try setup.fixture.write("\(root)/hidden/.private.txt", "Hidden")
+        let invalid = try setup.fixture.write("\(root)/invalid/guide.md", "")
+        try Data([0xff]).write(to: invalid)
+        for name in ["../escape", "missing", "unsafe", "linked", "large", "hidden", "invalid"] {
+            try configureProject(name)
+            #expect(try runCLI("verify-skills", "alpha", "--dry-run").status != 0)
+            #expect(try runCLI("verify-skills", "alpha").status != 0)
+        }
+        #expect(!setup.fixture.exists("home/calls"))
+    }
+
+    @Test func selectionRateCountsOneHitAcrossTwoTrials() throws {
+        try sync()
+        try setup.fixture.write("home/once", "")
+        let result = try runCLI("verify-skills", "--trials", "2", "--summary", "--json")
+        #expect(result.status == 1)
+        let report = try result.jsonObject()
+        let summary = try #require(report["summary"] as? [[String: Any]])
+        #expect(summary.first?["hits"] as? Int == 1)
+        #expect(summary.first?["positives"] as? Int == 2)
+        #expect(summary.first?["selectionRate"] as? Double == 0.5)
+    }
+
+    @Test func textSummaryShowsDenominatorsAndExclusions() throws {
+        try sync()
+        try setup.fixture.write("home/skip", "")
+        let text = try runCLI("verify-skills")
+        #expect(text.status == 1)
+        #expect(text.stdout.contains("0/1 (0.0%)"))
+        #expect(text.stdout.contains("0/0 (n/a)"))
+        #expect(text.stdout.contains("Excluded"))
+        let report = try runCLI("verify-skills", "--json", "--summary").jsonObject()
+        let summary = try #require(report["summary"] as? [[String: Any]])
+        #expect(summary.first?["excluded"] as? Int == 1)
+        #expect(summary.first?["negatives"] as? Int == 0)
     }
 
     @Test func missingAndEditedCopiesBlockBothCases() throws {

@@ -1,0 +1,9 @@
+$ finch import --help
+Validate a CSV file or import its rows into the local Finch queue.
+
+Usage: finch import <file.csv> [options]
+
+Options:
+  --dry-run    Validate rows without changing the queue.
+  --strict     Reject files containing unknown columns.
+  --help       Show this help.

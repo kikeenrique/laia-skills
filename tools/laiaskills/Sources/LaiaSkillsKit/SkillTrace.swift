@@ -32,8 +32,11 @@ enum SkillTrace {
                     }
                     guard code == 0, item["status"] == nil || item["status"] as? String == "completed" else { continue }
                     guard let text = item["aggregated_output"] as? String else { throw Failure.invalid }
-                    if let path = readPath(command), let file = installed(path, roots: roots),
+                    let line = unwrapShell(command)
+                    if let path = readPath(line), let file = installed(path, roots: roots),
                        try matches(text, file: file) {
+                        observed.insert(file.deletingLastPathComponent().lastPathComponent)
+                    } else if let file = try combinedRead(line, output: text, roots: roots) {
                         observed.insert(file.deletingLastPathComponent().lastPathComponent)
                     } else if ambiguousRead(command, output: text) {
                         throw Failure.invalid
@@ -96,13 +99,45 @@ enum SkillTrace {
         return lines.contains("---") && lines.contains { $0.hasPrefix("name:") }
     }
 
-    /// Accept a single direct read, optionally wrapped by the shell or RTK. A path in an
-    /// argument to echo, a search pattern, or an arbitrary script is not evidence of a read.
-    private static func readPath(_ command: String) -> String? {
-        var line = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let shell = line.wholeMatch(of: #/(?:/\S+/)?(?:ba|z)?sh\s+-[il]*c\s+(.+)/#) {
-            line = unquote(String(shell.1))
+    /// Accept only one installed skill and simple project files in a list of direct cat
+    /// commands. A name in combined output is insufficient without matching body text.
+    private static func combinedRead(_ line: String, output: String, roots: [URL]) throws -> URL? {
+        guard line.contains("SKILL.md"), line.contains(";") || line.contains("&&"),
+              !line.contains(where: \.isNewline) else { return nil }
+        var skill: URL?
+        for component in line.split(separator: #/\s*(?:;|&&)\s*/#, omittingEmptySubsequences: false) {
+            guard let read = component.wholeMatch(of: #/(?:rtk\s+(?:proxy\s+)?)?cat\s+(?:--\s+)?([a-zA-Z0-9_~./ \t-]+)/#) else {
+                return nil
+            }
+            for path in read.1.split(whereSeparator: \.isWhitespace) {
+                if let file = installed(String(path), roots: roots) {
+                    guard skill == nil else { return nil }
+                    skill = file
+                } else if path.contains("SKILL.md") || path.wholeMatch(of: #/(?:\./)?(?:[\w][\w.-]*/)*[\w][\w.-]*\.(?:md|txt|swift)/#) == nil {
+                    return nil
+                }
+            }
         }
+        guard let skill else { return nil }
+        let source = try String(contentsOf: skill, encoding: .utf8)
+        let lines = source.split(whereSeparator: \.isNewline)
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---"),
+              lines[..<end].contains(where: { $0.hasPrefix("name:") }), end + 1 < lines.count,
+              output.split(whereSeparator: \.isNewline).contains(lines.prefix(end + 2)) else {
+            throw Failure.invalid
+        }
+        return skill
+    }
+
+    private static func unwrapShell(_ command: String) -> String {
+        let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let shell = line.wholeMatch(of: #/(?:/\S+/)?(?:ba|z)?sh\s+-[il]*c\s+(.+)/#) {
+            return unquote(String(shell.1))
+        }
+        return line
+    }
+
+    private static func readPath(_ line: String) -> String? {
         guard let read = line.wholeMatch(of: #/(?:\S*/)?(?:rtk\s+(?:proxy\s+)?)?(?:\S*/)?(?:cat|head(?:\s+-(?:n\s*)?\d+)?|sed\s+-n\s+['"]?\d+(?:,\d+)?p['"]?)\s+(?:--\s+)?(.+)/#) else {
             return nil
         }

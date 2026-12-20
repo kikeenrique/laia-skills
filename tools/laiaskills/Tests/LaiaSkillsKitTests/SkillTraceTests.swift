@@ -19,8 +19,8 @@ import LaiaSkillsTestSupport
         }
     }
 
-    func command(_ line: String, code: Int = 0, skill: String = "alpha") throws -> String {
-        let output = try fixture.read("home/.agents/skills/\(skill)/SKILL.md")
+    func command(_ line: String, code: Int = 0, skill: String = "alpha", text: String? = nil) throws -> String {
+        let output = try text ?? fixture.read("home/.agents/skills/\(skill)/SKILL.md")
         let item: [String: Any] = ["type": "command_execution", "command": line,
                                    "aggregated_output": output, "exit_code": code]
         let data = try JSONSerialization.data(withJSONObject: ["type": "item.completed", "item": item])
@@ -53,10 +53,27 @@ import LaiaSkillsTestSupport
         #expect(try observe("codex", events).isEmpty)
     }
 
+    @Test func combinedDirectReadsRequireInstalledFrontmatterAndBody() throws {
+        let skill = try fixture.read("home/.agents/skills/alpha/SKILL.md")
+        let read = "rtk cat ~/.agents/skills/alpha/SKILL.md"
+        let first = "/bin/zsh -lc '\(read); rtk cat Setup.md help.txt'"
+        let last = "rtk cat Operations.md && \(read)"
+        for event in try [command(first, text: skill + "Setup\nHelp"), command(last, text: "Operations\n" + skill)] {
+            #expect(try observe("codex", [event, answer, turn]) == ["alpha"])
+        }
+        for output in [skill.replacingOccurrences(of: "# alpha", with: "# beta"),
+                       skill.replacingOccurrences(of: "name: alpha", with: "name: beta"), "Setup\nHelp"] {
+            let event = try command(first, text: output)
+            #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [event, answer, turn]) }
+        }
+    }
+
     @Test func mixedOutputCannotVerifyANegativeCase() throws {
         let path = "~/.agents/skills/alpha/SKILL.md"
         for line in ["rtk ls && rtk cat \(path)", "rtk cat \(path) | rtk head -n 40",
-                     "rtk cat \(path) ~/.agents/skills/beta/SKILL.md"] {
+                     "rtk cat \(path) ~/.agents/skills/beta/SKILL.md", "rtk cat \(path); echo Setup.md",
+                     "rtk cat \(path); rtk cat ~/.agents/skills/beta/SKILL.md",
+                     "rtk cat \(path); rtk cat $(echo Setup.md)"] {
             let mixed = try command(line)
             #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [mixed, answer, turn]) }
         }

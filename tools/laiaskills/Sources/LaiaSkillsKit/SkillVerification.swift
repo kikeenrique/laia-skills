@@ -5,24 +5,45 @@ public struct SkillProbe: Codable, Equatable, Sendable {
     public let skill: String
     public let prompt: String
     public let shouldTrigger: Bool
+    public let fixture: String?
 }
 
 public struct SkillProbeResult: Codable, Sendable {
     public let agent: String
     public let id: String
     public let skill: String
+    public let trial: Int
+    public let shouldTrigger: Bool
+    public let extras: [String]
     public let status: String
     public let detail: String
     public let observed: [String]
 }
 
-private struct ProbeError: Error, CustomStringConvertible {
+public struct SkillSummary: Codable, Sendable {
+    public let skill: String
+    public let hits: Int
+    public let positives: Int
+    public let falseHits: Int
+    public let negatives: Int
+    public let overlaps: Int
+    public let excluded: Int
+    public let selectionRate: Double?
+    public let falsePositiveRate: Double?
+}
+
+struct ProbeError: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
 }
 
 public enum SkillVerification {
     public static func cases(repo: Repository) throws -> [SkillProbe] {
+        try load(repo: repo).probes
+    }
+
+    private static func load(repo: Repository) throws -> (probes: [SkillProbe], fixtures: [String: SkillFixture]) {
+        var fixtures: [String: SkillFixture] = [:]
         let file = repo.root.appendingPathComponent("tools/config/skill-probes.json")
         let probes = try Repository.decode([SkillProbe].self, at: file)
         var ids = Set<String>()
@@ -38,14 +59,18 @@ public enum SkillVerification {
             guard repo.manifest.skills[probe.skill]?.isDisabled == false else {
                 throw ProbeError("Case \(id) requires an enabled skill in skills.json.")
             }
+            if let name = probe.fixture, fixtures[name] == nil {
+                fixtures[name] = try SkillFixture(name: name, repo: repo)
+            }
         }
-        return probes
+        return (probes, fixtures)
     }
 
     public static func run(repo: Repository, environment: Environment, agent: String,
-                           probes: [SkillProbe]) throws -> [SkillProbeResult] {
+                           probes: [SkillProbe], trials: Int = 1) throws -> [SkillProbeResult] {
         guard agent == "codex" || agent == "claude" else { throw ProbeError("Unsupported agent.") }
-        let configured = try cases(repo: repo)
+        guard (1...20).contains(trials) else { throw ProbeError("Expected 1 to 20 trials.") }
+        let (configured, fixtures) = try load(repo: repo)
         guard probes.allSatisfy(configured.contains), Set(probes.map(\.id)).count == probes.count else {
             throw ProbeError("Select distinct cases from the current skill-probes.json.")
         }
@@ -68,10 +93,13 @@ public enum SkillVerification {
         }
 
         var stopped = false
-        let results = probes.map { probe -> SkillProbeResult in
+        let rounds = (1...trials).flatMap { trial in probes.map { (trial, $0) } }
+        let results = rounds.map { trial, probe -> SkillProbeResult in
             func result(_ status: String, _ detail: String, _ observed: [String] = []) -> SkillProbeResult {
-                SkillProbeResult(agent: agent, id: probe.id, skill: probe.skill, status: status,
-                                 detail: detail, observed: observed)
+                let extras = observed.filter { $0 != probe.skill && suite.contains($0) }
+                return SkillProbeResult(agent: agent, id: probe.id, skill: probe.skill, trial: trial,
+                                        shouldTrigger: probe.shouldTrigger, extras: extras, status: status,
+                                        detail: detail, observed: observed)
             }
             guard ready.contains(probe.skill) else {
                 return result("drift", "Check the installation and mirror with laiaskills sync --dry-run.")
@@ -79,7 +107,8 @@ public enum SkillVerification {
             guard !stopped else { return result("unavailable", "Skipped after an earlier CLI or provider failure.") }
             let response: CommandResult
             do {
-                response = try invoke(agent, prompt: probe.prompt, repo: repo, environment: environment)
+                response = try invoke(agent, prompt: probe.prompt, fixture: probe.fixture.flatMap { fixtures[$0] },
+                                      repo: repo, environment: environment)
             } catch ShellError.captureTimedOut {
                 stopped = true
                 return result("unavailable", "CLI exceeded the 120 second limit.")
@@ -111,15 +140,32 @@ public enum SkillVerification {
         }
 
         // A missing read only supports a negative result if this run could observe the target.
-        let pairs = zip(probes, results)
-        let visible = Set(pairs.compactMap { probe, result in
-            probe.shouldTrigger && result.observed.contains(probe.skill) ? probe.skill : nil
+        let visible = Set(results.compactMap { result in
+            result.shouldTrigger && result.observed.contains(result.skill) ? result.skill : nil
         })
-        return pairs.map { probe, result in
-            guard !probe.shouldTrigger, result.status == "verified", !visible.contains(probe.skill) else { return result }
-            return SkillProbeResult(agent: agent, id: probe.id, skill: probe.skill, status: "inconclusive",
+        return results.map { result in
+            guard !result.shouldTrigger, result.status == "verified", !visible.contains(result.skill) else { return result }
+            return SkillProbeResult(agent: agent, id: result.id, skill: result.skill, trial: result.trial,
+                                    shouldTrigger: false, extras: result.extras, status: "inconclusive",
                                     detail: "No target load observed in either case.", observed: result.observed)
         }
+    }
+
+    public static func summaries(_ results: [SkillProbeResult]) -> [SkillSummary] {
+        Dictionary(grouping: results, by: \.skill).map { skill, rows in
+            let scored = rows.filter { $0.status == "verified" || $0.status == "mismatch" }
+            let positives = scored.filter(\.shouldTrigger)
+            let negatives = scored.filter { !$0.shouldTrigger }
+            let hits = positives.filter { $0.observed.contains(skill) }
+            let falseHits = negatives.count { $0.observed.contains(skill) }
+            return SkillSummary(
+                skill: skill, hits: hits.count, positives: positives.count, falseHits: falseHits,
+                negatives: negatives.count, overlaps: hits.count { !$0.extras.isEmpty },
+                excluded: rows.count - scored.count,
+                selectionRate: positives.isEmpty ? nil : Double(hits.count) / Double(positives.count),
+                falsePositiveRate: negatives.isEmpty ? nil : Double(falseHits) / Double(negatives.count)
+            )
+        }.sorted { $0.skill < $1.skill }
     }
 
     private static func usageLimit(_ response: CommandResult) -> String? {
@@ -129,13 +175,14 @@ public enum SkillVerification {
         return markers.contains(where: output.contains) ? "Provider usage limit reached." : nil
     }
 
-    private static func invoke(_ agent: String, prompt: String, repo: Repository,
+    private static func invoke(_ agent: String, prompt: String, fixture: SkillFixture?, repo: Repository,
                                environment: Environment) throws -> CommandResult {
         let directory = repo.root.appendingPathComponent("tmp/laiaskills-verify/\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try Git(directory).run("init", "--quiet")
-        let question = prompt + "\n\nAnswer briefly in chat only. Do not edit files or run project commands."
+        try fixture?.write(to: directory)
+        let question = prompt + "\n\nInspect relevant files in this project as needed. Answer briefly in chat only. Do not edit files or execute project code."
         var command = ["HOME=\(environment.home.path)"]
         if agent == "codex" {
             command += ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--json", question]

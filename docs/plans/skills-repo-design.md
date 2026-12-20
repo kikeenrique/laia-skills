@@ -624,6 +624,21 @@ Codex sessions on documentation tasks with project files showed the intended ski
 each case. The two writing tasks opened an additional skill under the current names.
 Keep the identifiers stable while checking whether the difference repeats.
 
+### Repeated skill checks (2026-12-20)
+
+[`verify-skills`](../../README.md#verify-automatic-skill-selection) now runs the eight
+documentation cases against the same synthetic Finch project in separate working directories.
+`--trials` repeats the selected cases. The report counts target selection, false positives,
+overlap with other configured skills and excluded results. A positive with overlap is a
+selection hit and a strict mismatch. The ordinary JSON array remains available. Add
+`--summary` to include rates. Simple combined reads of a project file and one installed
+skill qualify when the output matches the skill's frontmatter and beginning of its body.
+
+The live Codex run of `verify-skills documentation --trials 2 --json --summary` observed
+no target load on either runbook request. Both incident-message controls were inconclusive,
+so no false-positive rate was available. The [name comparison](skill-name-audit.md) used
+project-local skill copies and different prompts. The two runs cannot establish a naming effect.
+
 ### Pending
 
 In priority order.
