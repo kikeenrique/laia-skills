@@ -34,7 +34,7 @@ Check for updates anytime with `/plugin marketplace update`.
 | Folder | Contents |
 |--------|----------|
 | `first-party/` | Skills authored here and published through this marketplace, one plugin per folder |
-| `third-party/` | External skill repos used here (21 sources), as git submodules pinned to releases, not published |
+| `third-party/` | External skill repos used here, as git submodules pinned to releases, not published |
 | `patches/` | Local fixes to third-party skills (e.g. from security audits), applied to the installed copies |
 | `tools/` | Tooling: the skill validator and the `laiaskills` CLI (Swift, macOS and Linux) |
 | `docs/` | Plans and design docs, e.g. [the repo and `laiaskills` design](docs/plans/skills-repo-design.md) |
@@ -58,7 +58,7 @@ mise run laiaskills browse owner/repo  # look inside a repo (added or not): skil
 mise run laiaskills add owner/repo     # add skills from a third-party repo
 mise run laiaskills upgrade            # move pins to newer releases; re-checks first-party skills with an AI agent
 mise run laiaskills patch <skill> -m … # save edits to an installed third-party skill as a patch
-mise run laiaskills commit             # commit staged changes with generated messages (never pushes)
+mise run laiaskills commit             # commit pending laiaskills operations with generated messages (never pushes)
 mise run laiaskills doctor             # problems in the config, the agent folders, and the patches
 ```
 
@@ -66,6 +66,11 @@ Also `install`, `remove`, `show`, `sources`, and `import` (with `--prune` for th
 file); see `mise run laiaskills --help`. A skill can skip an agent's folder with `"skipMirrors"` in
 `skills.json`, for one that agent already gets another way, and `"claudePlugins"` lists the Claude
 Code plugins that should be installed, so `doctor` can spot missing or unexpected ones.
+
+The commit command groups pending additions/removals, upgrades and patches and commits only
+the paths involved, including current working-tree changes on those paths. Review them before
+committing. Commit unrelated manual edits explicitly with `git commit -m "…" -- <paths>`.
+Use `--bump patch|minor|major` to select the version bump for re-pinned first-party plugins.
 
 ### Local skill names
 
@@ -75,6 +80,7 @@ continues to identify the upstream skill, its patches, verification cases and co
 `show swiftui-pro`, `patch swiftui-pro` and `upgrade swiftui-pro`. `list` shows both names.
 
 Local names must be distinct lowercase hyphen-case identifiers of at most 64 characters.
+All canonical keys and other local names reserve their spelling, even for disabled skills.
 Run a full `sync` after adding, changing or removing an `installAs` value. It migrates the
 managed folder and mirror links, keeps backups, and refreshes standalone skill-name references
 in installed Markdown and Codex sidecars. It preserves repository names, URLs and file paths.

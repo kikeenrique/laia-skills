@@ -1,11 +1,11 @@
 # Skills repo and `laiaskills` — design
 
-Status: **phases 0–4 done**: the tool is implemented and tested (macOS and Linux CI), every installed
-skill (72, from 25 sources) is managed by it, third-party skills can carry local patches (5.8), and
+Status: **phases 0–4 done**: the tool is implemented and tested (macOS and Linux CI), manages the
+skills declared in `skills.json` and supports local third-party patches (5.8).
 `browse` and `find` replace Commander for looking at and discovering skills (5.9), reworked on
 2026-10-07 after the owner's first interactive run. The skills' prompt text was audited and fixed on
-2026-10-08 ([prompt-audit.md](prompt-audit.md)). The last upgrade round, on 2026-11-19, brought all 25
-sources up to date. See the [roadmap](#7-roadmap). Last updated 2026-11-19.
+2026-10-08 ([prompt-audit.md](prompt-audit.md)). As of 2026-12-20, the manifest declares 86 skills
+(85 enabled), with 25 third-party sources and four first-party upstream pins. See the [roadmap](#7-roadmap).
 
 This repo becomes the single place where every agent skill — the ones authored here and the third-party
 ones consumed — is pinned, reviewed, and installed. A small Swift CLI, `laiaskills`, does the mechanics.
@@ -116,7 +116,7 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
 {
   "$schema": "./tools/config/schemas/skills.schema.json",
   "skills": {
-    "swiftui-pro": { "source": "third-party/twostraws__SwiftUI-Agent-Skill", "path": "swiftui-pro" },
+    "swiftui-pro": { "source": "third-party/twostraws__SwiftUI-Agent-Skill", "path": "swiftui-pro", "installAs": "swiftui-code-review" },
     "xcode-build-fixer": { "source": "third-party/AvdLee__Xcode-Build-Optimization-Agent-Skill" },
     "manzanero": { "source": "first-party/ios-simulator-ui-flow/upstream", "path": "skills/manzanero" },
     "mise": { "source": "first-party" },
@@ -139,6 +139,10 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
 - **Skill identity = source + frontmatter `name`**, never the path. `path` is optional and exists only
   to settle ambiguity (e.g. twostraws repos contain both `swiftui-pro/` and a nested
   `swiftui-pro/skills/swiftui-pro/`).
+- **`installAs`** (optional) sets the local name exposed to agents. The canonical manifest key still
+  identifies the skill for source resolution, CLI arguments, patches and verification cases. Local
+  names use lowercase hyphen-case (at most 64 characters). Every canonical key and other alias reserves
+  its spelling, including disabled entries. See [local skill names](../../README.md#local-skill-names).
 - **`skipMirrors`** (optional) lists mirrors from `agents.json` that get no link, e.g.
   `"skipMirrors": ["claude"]` for a skill Claude already gets another way (decision 18). The skill is
   still pinned, checked, upgraded, and copied into the hub; `sync` removes an existing link to it from
@@ -187,12 +191,15 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
 - **Copy into the hub, link the mirrors:**
 
   ```
-  <repo> pinned commit ──copy──▶ ~/.agents/skills/<name>/  ◀── ~/.claude/skills/<name>  (symlink)
-                                        (hub, real folder)          (mirror)
+  <repo> pinned commit ──copy──▶ ~/.agents/skills/<local-name>/  ◀── ~/.claude/skills/<local-name>  (symlink)
+                                        (hub, real folder)                  (mirror)
   ```
 
   The repo is only needed to install, sync, or upgrade. Agents never read from it, so it can be moved,
-  re-cloned, or left on any branch.
+  re-cloned, or left on any branch. The local name defaults to the canonical key and can be set with
+  `installAs`. Full `sync` migrates renamed copies and refreshes enabled skills when the name mapping
+  changes. It renders standalone skill-name references in installed Markdown and Codex sidecars while
+  preserving paths and URLs. Patch capture reverses that rendering (5.8).
 - **Copies come from the commit, not the checkout.** Files are read from git's object store at the
   pinned commit (`git ls-tree` + `git cat-file`, keeping executable bits and symlinks), so a dirty
   submodule or half-edited first-party skill is never installed by accident. First-party skills install
@@ -205,8 +212,9 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
 - **Atomic replace.** Export into a staging folder under the hub, then swap with a rename; the previous
   copy goes to `~/.agents/.laiaskills/backups/`. A failed install never leaves a half-written skill.
 - **Install state** lives in `~/.agents/.laiaskills.json` (machine-local, never in the repo, next to
-  the `npx skills` lock). Per skill: source submodule, skill path, commit, tag (if any), the git tree id
-  of the skill folder at that commit, a per-file blob-hash manifest, and the install time.
+  the `npx skills` lock). Per canonical skill key: source submodule, skill path, commit, tag (if any),
+  the git tree id of the skill folder at that commit, a per-file blob-hash manifest, the install time,
+  the physical installed name and the rendered alias mapping when applicable.
 - **Status per skill**, computed by `check`/`list`:
 
   | State | Meaning | Fix |
@@ -221,9 +229,12 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
   Comparisons use git **tree ids** of the skill folder, not commits, so unrelated commits never mark a
   skill "not synced". File hashes are git blob ids (`git hash-object`), so edits are detected offline.
 - Global scope only. No workspace/project-level installs.
-- **Ownership**: `laiaskills` only creates, replaces, or removes hub folders recorded in its state file,
-  and mirror links that point at those folders. Anything else in an agent dir (other folders, `npx skills`
-  installs, other managers, links elsewhere) is foreign: reported by `doctor`, never touched.
+- **Ownership**: uninstall removes recorded hub copies (with backups) and mirror links to those copies.
+  Foreign entries at managed destinations may be replaced: `sync` and `install` ask before replacing
+  foreign hub copies or colliding alias migration targets. Existing folders are backed up. Repairing
+  mirror links can also replace a colliding folder or symlink; folders and foreign symlinks at alias
+  migration targets are backed up. A folder recorded for another managed skill must be removed or
+  migrated first. Unrelated foreign entries are left alone.
 
 ### 5.5 Commands
 
@@ -236,17 +247,22 @@ renders and prompts when attached to a TTY.
 | `laiaskills show <skill>` | Detail view: description, source, agents, every install location, rendered `SKILL.md`. `--open` reveals it in the file manager (Finder or `xdg-open`) |
 | `laiaskills sources` | Configured sources: skills available vs installed, pinned commit, tracked branch |
 | `laiaskills check` | `git fetch --tags` each source (third-party and first-party `upstream/`); shallow sources use `git ls-remote` instead. Tagged sources: report newer release tags. Untagged: report commits on the tracked branch that touch each skill's path. Also reports copies that are **not synced** or **modified** (offline), local patches that won't apply to, or are already in, the newest version (5.8), upstream repos that were renamed or transferred (their web page redirects; skipped with `--offline`), and Claude plugins with a newer marketplace version. `--offline`; `--exit-code` → 1 when anything needs action |
-| `laiaskills sync [skill…]` | Make every installed copy match its pin: install missing, re-copy not-synced, replace other tools' copies, remove skills dropped from `skills.json`, repair mirror links (add missing ones, remove ones a skill skips). Refuses to overwrite **modified** copies without `--force`. Asks before replacing or removing (`--yes` skips; without a terminal it stops instead of guessing). `--dry-run`. Run after `git pull` |
-| `laiaskills upgrade [skill\|source…]` | Target = newest release tag, or branch head when untagged (`--to <tag\|commit>` overrides). Show `git log` + `diff --stat` for the skill path, confirm (Noora yes/no, or `--yes`), move the submodule pointer, re-resolve paths, re-copy into the hub, `git add`. For a first-party `upstream/` pin it then runs the automated re-check (5.6; `--no-agent` skips it). Staged only; `--commit` also runs `commit`. Interactive runs end with "Commit now?" (default no) |
-| `laiaskills commit` | Commit the staged changes with generated Conventional Commit messages: third-party bumps in one `chore(third-party): bump swiftui-pro to v1.3.0, axe to 4f2c1a9` commit (one body line per skill, old → new); each re-checked first-party plugin in its own `docs(<plugin>): refresh guidance for <upstream> <tag>` commit, with the plugin `version` bumped in `plugin.json` and `marketplace.json` (patch by default; asks for minor/major/breaking). Shows the messages for confirmation (or `--yes`). **Never pushes** |
+| `laiaskills sync [skill…]` | Make every installed copy match its pin: install missing, re-copy not-synced, replace other tools' copies, remove skills dropped from `skills.json`, repair mirror links (add missing ones, remove ones a skill skips). Refuses to overwrite **modified** copies without `--force`. Asks before replacing foreign copies or removing recorded skills (`--yes` skips; without a terminal it stops instead of guessing). `--dry-run`. Run after `git pull` |
+| `laiaskills upgrade [skill\|source…]` | Target = newest release tag, or branch head when untagged (`--to <tag\|commit>` overrides). Show `git log` + `diff --stat` for the skill path, confirm (Noora yes/no, or `--yes`), move the submodule pointer, re-resolve paths and reinstall affected enabled skills, including modified copies (backups kept). Capture local third-party edits with `patch` before upgrading. Disabled skills receive no reinstall. A patch conflict leaves the new pin staged and the affected copy as it was (5.8). For a first-party `upstream/` pin it then runs the automated re-check (5.6; `--no-agent` skips it). Staged only; `--commit` also runs `commit`. Interactive runs end with "Commit now?" (default no) |
+| `laiaskills commit` | Commit pending laiaskills operations with generated Conventional Commit messages: additions and removals in one group, third-party bumps in another, each re-pinned first-party plugin in its own `docs(<plugin>): refresh guidance for <upstream> <tag>` commit, and one `fix(<skill>): …` commit per pending patch. First-party bumps update `plugin.json` and `marketplace.json` (`--bump patch\|minor\|major`; asks interactively, defaults to patch with `--yes`). Shows the messages for confirmation (or `--yes`). **Never pushes** |
 | `laiaskills add <owner/repo[@skill] \| url> [--skill name…]` | Add the submodule pinned to its newest release (`--shallow` for large repos), list its skills (Noora multiple-choice, or `--skill`), write `skills.json` entries, install (`--no-install` skips). When a repo has several copies of a skill, the shortest path wins; `--path <folder>` picks one explicitly. URLs may be `https://`, `git@host:`, or `file://`; owner/repo are the last two path segments |
-| `laiaskills install [skill…]` | Copy the skill at its pin into the hub and create mirror links. `--working-tree` copies uncommitted first-party edits for testing |
+| `laiaskills install <skill…>` | Copy the named skills at their pins into the hub and create mirror links. Asks before replacing foreign or modified copies (`--yes` skips). `--working-tree` copies uncommitted first-party edits for testing |
 | `laiaskills remove <skill>` | Move the hub copy to the backups folder, remove mirror links and the `skills.json` entry; delete the skill's `patches/<skill>/`; drop the submodule when no skill uses it |
 | `laiaskills doctor` | Broken mirror links, mirror entries that bypass the hub, missing mirror links, links in mirrors a skill skips, `skipMirrors` naming an unknown mirror, state-file entries whose hub folder is missing, foreign entries shadowing managed names, stale `~/.agents/.skill-lock.json` entries, sources with no skills, unresolvable or ambiguous names, local patches that don't apply or are no longer needed (5.8), Claude plugins declared in `claudePlugins` but not installed or installed but not declared |
 | `laiaskills patch <skill> -m <reason>` | Save the edits to a third-party skill's installed copy as `patches/<skill>/NNNN-<slug>.patch` (or `--from <file>`), stage it, and reinstall with it (5.8) |
 | `laiaskills import` | One-off migration from `~/.agents/.skill-lock.json` (GitHub entries directly; local-path entries via the source clone's `origin` URL). Prints the plan; `--apply` adds the sources and skills (staged, not installed), `--shallow owner/repo` for large ones. After `sync`, `--prune` removes the lock entries of skills laiaskills installed and of skills no longer installed (asks first, or `--yes`; backs the lock file up to the backups folder). Entries for skills other tools still install stay |
 | `laiaskills browse [source]` | A source's skills with status and description; preview `SKILL.md` and scripts; mark and add from a picker (5.9). Sources not added yet are read from a throwaway clone in `tmp/laiaskills-browse/`, deleted on exit. Without `source`, pick one from the sources table. `--skill`, `--shallow` |
 | `laiaskills find [query]` | Search skills.sh, then browse results (5.9). In a terminal, no query opens a search screen; scripts and `--json` need one. `--limit`, `--shallow`. The only command that calls an online catalog |
+
+Pending operations are recorded in `.git/laiaskills/pending.json`. The commit command uses a pathspec
+for each group and includes the current working-tree changes on involved paths, including patch
+folders for third-party upgrades (5.8). Review those paths before committing. Commit unrelated manual
+edits with `git commit -m "…" -- <paths>` so pending laiaskills operations stay separate.
 
 ### 5.6 Automated re-check of first-party skills
 
