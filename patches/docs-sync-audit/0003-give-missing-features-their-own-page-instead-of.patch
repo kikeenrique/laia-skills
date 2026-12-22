@@ -1,0 +1,15 @@
+Reason: Give missing features their own page instead of a README section
+Date: 2026-12-22
+
+diff --git a/SKILL.md b/SKILL.md
+index a3cfd1d..72aad60 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -75,6 +75,7 @@ Summarise checks run, skipped checks and remaining uncertainty, including when n
+ When the user asks to update docs:
+ 
+ - Update only docs related to confirmed drift or explicitly selected inferred gaps.
++- Correct wrong or outdated statements where they stand. For missing material, use the `documentation` skill if it is installed: a feature with no docs gets its own guide or reference page, linked from the README or index, not a new README section.
+ - Preserve the repo's documentation style, structure, and terminology.
+ - Update generated docs from the source/generator when practical instead of editing generated output directly.
+ - Update examples, screenshots, changelogs, env examples, API specs, and runbooks together when they describe the same behavior.
