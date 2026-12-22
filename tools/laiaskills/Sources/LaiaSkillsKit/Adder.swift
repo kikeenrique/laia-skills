@@ -46,12 +46,26 @@ public struct SourceSpec: Sendable, Equatable {
         self.url = url ?? "https://github.com/\(parts[0])/\(repository).git"
         self.skill = skill
     }
+
+    /// This source spelled like the submodule it was already added as, which may differ in case (an exact
+    /// match wins). Unchanged when it isn't added yet.
+    public func matching(_ submodules: [Submodule]) -> SourceSpec {
+        let wanted = submodulePath
+        guard let added = submodules.first(where: { $0.path == wanted })
+            ?? submodules.first(where: { $0.path.lowercased() == wanted.lowercased() }) else { return self }
+        // Cut where the typed owner ends, not at the first `__`: names may contain `__` too.
+        let folder = added.path.dropFirst("third-party/".count)
+        let found = SourceSpec(owner: String(folder.prefix(owner.count)),
+                               repository: String(folder.dropFirst(owner.count + "__".count)), url: added.url, skill: skill)
+        return found.submodulePath == added.path ? found : self
+    }
 }
 
 public enum Adder {
-    /// Adds the source (or reuses it) and runs `use` with its pinned tag. A source this call added is taken
-    /// out again when `use` ends without writing skills.json, whether it failed or just had nothing to add.
-    /// The error is always the original one; a failed undo only goes to `warn`.
+    /// Adds the source (or reuses it) and runs `use` with its pinned tag. Resolve `spec` with
+    /// `SourceSpec.matching` first: a source already added is only found under its exact path.
+    /// A source this call added is taken out again when `use` ends without writing skills.json, whether it
+    /// failed or just had nothing to add. The error is always the original one; a failed undo only goes to `warn`.
     public static func withSource<Value>(_ spec: SourceSpec, repo: URL, shallow: Bool, warn: (String) -> Void,
                                          _ use: (String?) throws -> Value) throws -> Value {
         let path = spec.submodulePath

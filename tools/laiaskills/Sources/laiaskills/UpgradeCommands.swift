@@ -242,7 +242,7 @@ struct ImportCommand: ParsableCommand {
         let shallow = Set(shallowSources.map { $0.lowercased() })
         for key in groups.keys.sorted() {
             let group = groups[key]!
-            let spec = try SourceSpec(group.source)
+            let spec = try SourceSpec(group.source).matching(context.submodules)
             ui.info("Adding \(group.source)…")
             try Adder.withSource(spec, repo: context.repo.root, shallow: shallow.contains(key), warn: { ui.warning([$0]) }) { tag in
                 let available = Adder.skills(in: spec.submodulePath, repo: context.repo.root)

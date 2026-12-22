@@ -28,6 +28,16 @@ import Testing
         #expect(skills.first?["status"] as? String == "in skills.json")
     }
 
+    /// The submodule's URL can name the repo differently from its folder, e.g. after a rename upstream.
+    @Test func addsToAnAddedSourceUnderItsFolderName() throws {
+        let (setup, _) = try setUp()
+        try setup.fixture.git("config", "--file", ".gitmodules", "submodule.third-party/o__beta.url",
+                              "https://github.com/New/Renamed.git", in: "repo")
+        let table = try laiaskills(setup, "browse", "O/Beta")
+        #expect(table.status == 0, "\(table.stderr)")
+        #expect(table.stdout.contains("laiaskills add o/beta --skill <name>"), "\(table.stdout)")
+    }
+
     @Test func browsesAnUnaddedRepoFromAThrowawayClone() throws {
         let (setup, url) = try setUp()
         let run = try laiaskills(setup, "browse", url, "--json")

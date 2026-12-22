@@ -162,6 +162,39 @@ import Testing
         #expect(try RepoState(setup) == before)
     }
 
+    // MARK: a source already added with another casing
+
+    @Test(arguments: [
+        ["add", "ACME/Gamma", "--skill", "delta"],
+        ["import", "--apply"],
+    ])
+    func otherCasingReusesTheSourceAlreadyAdded(_ arguments: [String]) throws {
+        let setup = try SkillsRepoFixture()
+        let url = try gammaOrigin(setup)
+        try setup.fixture.skill("origins/acme/gamma/skills/delta", name: "delta")
+        try setup.fixture.git("add", ".", in: "origins/acme/gamma")
+        try setup.fixture.git("commit", "--quiet", "-m", "delta", in: "origins/acme/gamma")
+        try setup.fixture.git("tag", "v2.1.0", in: "origins/acme/gamma")
+        #expect(try laiaskills(setup, "add", url, "--skill", "gamma").status == 0)
+        #expect(try laiaskills(setup, "commit", "--yes").status == 0)
+        // The other casing can be cloned too, so only the lookup keeps a second submodule out.
+        try setup.fixture.write("home/.gitconfig", """
+        [url "\(url)"]
+            insteadOf = https://github.com/ACME/Gamma.git
+        """)
+        try setup.fixture.write("home/.agents/.skill-lock.json",
+                                #"{"skills": {"delta": {"sourceType": "github", "source": "ACME/Gamma"}}}"#)
+        let before = try RepoState(setup)
+
+        let run = try laiaskills(setup, environment: [:], arguments)
+        #expect(run.status == 0, "\(run.stderr)")
+        let after = try RepoState(setup)
+        #expect(after.gitmodules == before.gitmodules)
+        #expect(after.sources == before.sources && after.gitFolders == before.gitFolders)
+        #expect(try Repository(root: setup.repo).manifest.skills["delta"] == SkillEntry(source: Self.gamma))
+        #expect(PendingChanges.load(repo: setup.repo).changes.map(\.source) == [Self.gamma])
+    }
+
     // MARK: Helpers
 
     /// Adds, installs and commits `gamma`. Returns the source's URL.

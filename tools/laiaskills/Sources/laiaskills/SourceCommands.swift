@@ -34,8 +34,9 @@ struct AddCommand: ParsableCommand {
     var yes = false
 
     func run() throws {
-        let spec = try SourceSpec(source)
+        let typed = try SourceSpec(source)
         let repo = try options.repository()
+        let spec = typed.matching(try Submodules.load(repo: repo.root))
         let ui = NooraUI()
 
         let requested = skills + (spec.skill.map { [$0] } ?? [])

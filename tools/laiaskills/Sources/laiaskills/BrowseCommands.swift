@@ -260,7 +260,7 @@ struct BrowseSession {
         }
         let typed = try SourceSpec(trimmed)
         if let submodule = context.submodules.first(where: { $0.path.lowercased() == typed.submodulePath.lowercased() }) {
-            return (try added(submodule, spec: (try? SourceSpec(submodule.url)) ?? typed, context), typed.skill)
+            return (try added(submodule, spec: typed.matching([submodule]), context), typed.skill)
         }
         // Looking up the canonical name and cloning take a while: show a spinner.
         let added = Set(context.submodules.map { $0.path.lowercased() })
@@ -272,7 +272,7 @@ struct BrowseSession {
         }
         guard let preview = clone else {
             let submodule = context.submodules.first { $0.path.lowercased() == spec.submodulePath.lowercased() }!
-            return (try self.added(submodule, spec: spec, context), typed.skill)
+            return (try self.added(submodule, spec: spec.matching([submodule]), context), typed.skill)
         }
         let target = Target(spec: spec, path: spec.submodulePath, label: "\(spec.owner)/\(spec.repository)",
                             checkout: preview.folder, version: preview.versionLabel, preview: preview)

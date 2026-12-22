@@ -26,6 +26,34 @@ import LaiaSkillsTestSupport
     func rejectsOtherText(_ text: String) {
         #expect(throws: EditError.self) { try SourceSpec(text) }
     }
+
+    // MARK: matching a source already added
+
+    @Test func takesTheSpellingAndURLOfTheAddedSource() throws {
+        let spec = try SourceSpec("ACME/Tools@lint").matching([added("o__beta"), added("acme__tools")])
+        #expect(spec == SourceSpec(owner: "acme", repository: "tools", url: "url of acme__tools", skill: "lint"))
+    }
+
+    @Test func anExactMatchWinsOverAnotherCasing() throws {
+        let spec = try SourceSpec("ACME/tools").matching([added("acme__tools"), added("ACME__tools")])
+        #expect(spec == SourceSpec(owner: "ACME", repository: "tools", url: "url of ACME__tools"))
+    }
+
+    @Test func aSourceNotAddedYetKeepsTheTypedSpelling() throws {
+        let typed = try SourceSpec("ACME/Tools@lint")
+        #expect(typed.matching([]) == typed)
+        #expect(typed.matching([added("acme__tools-extra"), added("acme__tool")]) == typed)
+    }
+
+    @Test(arguments: [("acme", "my__tools"), ("my__team", "tools"), ("acme_", "tools"), ("acme", "_tools")])
+    func splitsNamesWithUnderscoresWhereTheTypedOwnerEnds(owner: String, repository: String) throws {
+        let spec = try SourceSpec("\(owner.uppercased())/\(repository.uppercased())").matching([added("\(owner)__\(repository)")])
+        #expect(spec.owner == owner && spec.repository == repository)
+    }
+
+    private func added(_ folder: String) -> Submodule {
+        Submodule(name: folder, path: "third-party/\(folder)", url: "url of \(folder)", branch: nil, shallow: false)
+    }
 }
 
 @Suite struct ManifestWriterTests {
