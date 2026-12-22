@@ -1,0 +1,28 @@
+Reason: keep READMEs to a page and in plain language
+Date: 2026-12-22
+
+diff --git a/SKILL.md b/SKILL.md
+index 6e9ed17..d8750d3 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -10,10 +10,12 @@ Write clear, maintainable technical documentation for different audiences and pu
+ ## Document Types
+ 
+ ### README
+-- What this is and why it exists
++- Fits on about one page
++- What the project does and why, in words a newcomer understands
+ - Quick start (< 5 minutes to first success)
+-- Configuration and usage
+-- Contributing guide
++- Links out for the rest: configuration, usage, contributing
++- A new feature goes in its own guide, not a new README section
++- When updating, cut what no longer earns its place
+ 
+ ### API Documentation
+ - Endpoint reference with request/response examples
+@@ -47,3 +49,4 @@ Write clear, maintainable technical documentation for different audiences and pu
+ 3. **Show, don't tell** — Code examples, commands, screenshots
+ 4. **Keep it current** — Outdated docs are worse than no docs
+ 5. **Link, don't duplicate** — Reference other docs instead of copying
++6. **Use plain language** — Short sentences, everyday words, terms defined before use; no exhaustive lists of rules or edge cases outside reference pages
