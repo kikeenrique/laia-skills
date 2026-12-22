@@ -41,7 +41,7 @@ Top-level folders are grouped by ownership, not packaging:
 | `third-party/` | External skill repos used here, as git submodules (`third-party/<owner>__<repo>`), added with `laiaskills add`. Never published, never copied into `first-party/`. |
 | `patches/` | Local fixes to third-party skills (e.g. from security audits), one folder per skill, applied to the installed copy by `laiaskills`; submodules stay untouched. Create them with `laiaskills patch <skill> -m <reason>`. |
 | `tools/` | Tooling: `tools/scripts/validate_skills.rb`, the `laiaskills` CLI (`tools/laiaskills/`), and its configs (`tools/config/`). `tools/config/global-agents.md` holds the human owner's instructions for every agent in every project; edit them there. Every byte of it goes into each prompt, so it holds rules only; rules for one agent (its allowlist, its command proxy) go in `tools/config/instructions/<agent>.md` (`codex`, `claude`, `opencode`, `vibe`; optional). A full `sync` or `sync --instructions-only` builds each agent's global file from both; never edit the installed files. |
-| `docs/` | Committed plans and design docs. See [`docs/plans/skills-repo-design.md`](docs/plans/skills-repo-design.md). |
+| `docs/` | Committed plans and design docs. See [`docs/plans/skills-repo-design.md`](docs/plans/skills-repo-design.md) for the design, [`docs/plans/roadmap.md`](docs/plans/roadmap.md) for pending work and history, and [`docs/how-it-works.md`](docs/how-it-works.md) for the short version for people. |
 | `tmp/` | Untracked scratch space. Not in `.gitignore`; never commit it. |
 
 `.claude-plugin/marketplace.json` stays at the repo root, where Claude Code expects it.
@@ -89,7 +89,7 @@ To add a plugin:
 
 ## laiaskills
 
-Swift package in `tools/laiaskills/` (Swift 6.4+, must build and pass tests on **Linux and macOS**; CI runs it on Ubuntu 26.04). Design, decisions, and roadmap: [`docs/plans/skills-repo-design.md`](docs/plans/skills-repo-design.md). Update the roadmap there when you finish or add work.
+Swift package in `tools/laiaskills/` (Swift 6.4+, must build and pass tests on **Linux and macOS**; CI runs it on Ubuntu 26.04). Design and decisions: [`docs/plans/skills-repo-design.md`](docs/plans/skills-repo-design.md). Roadmap: [`docs/plans/roadmap.md`](docs/plans/roadmap.md). Update the roadmap there when you finish or add work.
 
 - `LaiaSkillsKit` holds all logic and is what the tests cover; the `laiaskills` target only parses arguments and renders. All Noora calls go through `UI.swift`.
 - Errors: throw `ValidationError` only for bad flags or arguments (ArgumentParser prints usage after it). Anything that fails while doing the work (needs `--yes`, unknown skill, missing checkout) is a `CommandError`, printed as `Error: …` alone.

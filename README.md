@@ -39,7 +39,7 @@ mise run laiaskills sync             # apply it
 
 - [Set up a new machine](docs/cli/first-sync.md): start here
 - [All commands](docs/cli/commands.md)
-- [Why it works this way](docs/plans/skills-repo-design.md)
+- [Why it works this way](docs/how-it-works.md)
 
 ## License
 

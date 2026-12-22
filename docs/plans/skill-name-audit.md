@@ -51,7 +51,7 @@ file and returned its matching frontmatter name. Repeated reads counted once. Th
 review included commands that also returned project files. The automated verifier treats
 ambiguous combined output as unavailable.
 
-The [earlier empty-project checks](skills-repo-design.md#skill-discovery-check-2026-12-20)
+The [earlier empty-project checks](roadmap.md#skill-discovery-check-2026-12-20)
 showed no loads. This experiment also changed the prompts and skill locations, so it cannot
 isolate the effect of adding project files. Repeat the writing comparisons across projects
 before changing identifiers. Keep the existing audit name unless further tests show a benefit.
