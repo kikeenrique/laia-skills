@@ -377,16 +377,17 @@ struct BrowseSession {
         let question = "Add \(names.joined(separator: ", ")) from \(target.label)?" + (replaced.isEmpty ? ""
             : " This replaces the current copies of \(replaced.joined(separator: ", ")). They go to backups.")
         guard ui.confirm(question, default: replaced.isEmpty) else { return [] }
-        let tag = try Adder.addSource(spec, repo: context.repo.root, shallow: shallow)
-        let available = Adder.skills(in: spec.submodulePath, repo: context.repo.root)
-        let chosen = try names.map { name in
-            guard let match = Adder.find(name, in: available) else {
-                throw EditError.unknownSkillInSource(name, spec.submodulePath, available.map(\.name))
+        let (added, tag) = try Adder.withSource(spec, repo: context.repo.root, shallow: shallow, warn: { ui.warning([$0]) }) { tag in
+            let available = Adder.skills(in: spec.submodulePath, repo: context.repo.root)
+            let chosen = try names.map { name in
+                guard let match = Adder.find(name, in: available) else {
+                    throw EditError.unknownSkillInSource(name, spec.submodulePath, available.map(\.name))
+                }
+                return match
             }
-            return match
+            return (try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: nil,
+                                  install: true, replacing: replaced, options: options, repo: context.repo), tag)
         }
-        let added = try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: nil,
-                                  install: true, replacing: replaced, options: options, repo: context.repo)
         ui.success("Added \(added.joined(separator: ", ")) from \(spec.submodulePath)" + (tag.map { " at \($0)" } ?? "")
             + " and installed. Staged; commit with `laiaskills commit`.")
         return added

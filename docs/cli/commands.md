@@ -115,7 +115,8 @@ you edited or another tool installed.
 Uninstalls a skill and takes it out of `skills.json`.
 
 **Changes:** this machine, and staged files in the repo. It asks first. **It also deletes the skill's
-patches**, and its source if no other skill uses it.
+patches**, and its source if no other skill uses it. It stops first if that source has work you have
+not pushed.
 
 To keep the skill in the repo, [disable it](#settings-in-skillsjson) instead.
 

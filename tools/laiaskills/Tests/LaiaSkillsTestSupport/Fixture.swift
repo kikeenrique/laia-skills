@@ -142,3 +142,33 @@ public struct SkillsRepoFixture {
         return (Installer(repo: repository, environment: environment), Dictionary(uniqueKeysWithValues: skills.map { ($0.name, $0) }))
     }
 }
+
+/// Work in a checkout that is on no remote.
+public enum LocalChange: String, CaseIterable, Sendable {
+    case uncommitted, branch, stash, detached, tag, worktree
+
+    public func make(_ fixture: Fixture, in checkout: String) throws {
+        func commit() throws { try fixture.git("commit", "--quiet", "--allow-empty", "-m", "mine", in: checkout) }
+        let pin = try fixture.git("rev-parse", "HEAD", in: checkout)
+        switch self {
+        case .uncommitted:
+            try fixture.write("\(checkout)/notes.md", "mine")
+        case .branch:
+            try fixture.git("switch", "--quiet", "--no-track", "-c", "mine", in: checkout)
+            try commit()
+            try fixture.git("checkout", "--quiet", "--detach", pin, in: checkout)
+        case .stash:
+            try fixture.write("\(checkout)/README", "mine")
+            try fixture.git("stash", "--quiet", in: checkout)
+        case .detached:
+            try fixture.git("checkout", "--quiet", "--detach", in: checkout)
+            try commit()
+        case .tag: // A release-like tag made here, not on the remote.
+            try Self.detached.make(fixture, in: checkout)
+            try fixture.git("tag", "v9.9.9", in: checkout)
+            try fixture.git("checkout", "--quiet", "--detach", pin, in: checkout)
+        case .worktree:
+            try fixture.git("worktree", "add", "--quiet", "--detach", fixture.url("linked").path, in: checkout)
+        }
+    }
+}

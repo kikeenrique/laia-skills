@@ -52,44 +52,39 @@ struct AddCommand: ParsableCommand {
         var replaced = noInstall ? [] : installer.replacedCopies(adding: requested.map { $0.lowercased() }, from: spec.submodulePath)
         try approveReplacing(replaced, ui, yes: yes)
 
-        let isNewSource = try !Submodules.load(repo: repo.root).contains { $0.path == spec.submodulePath }
-        let tag = try Adder.addSource(spec, repo: repo.root, shallow: shallow)
-        let available = Adder.skills(in: spec.submodulePath, repo: repo.root)
-        guard !available.isEmpty else { throw EditError.noSkills(spec.submodulePath) }
+        let (names, tag) = try Adder.withSource(spec, repo: repo.root, shallow: shallow, warn: { ui.warning([$0]) }) { tag in
+            let available = Adder.skills(in: spec.submodulePath, repo: repo.root)
+            guard !available.isEmpty else { throw EditError.noSkills(spec.submodulePath) }
 
-        let chosen: [(name: String, path: String)]
-        if let path, let name = requested.first {
-            guard let match = Adder.find(name, at: path, in: available) else {
-                let copies = available.filter { SkillDiscovery.matches($0.name, name) }.map(\.path)
-                throw CommandError("No skill `\(name)` at `\(path)`. Copies: \(copies.isEmpty ? "none" : copies.joined(separator: ", "))")
-            }
-            chosen = [match]
-        } else if !requested.isEmpty {
-            chosen = try requested.map { name in
-                guard let match = Adder.find(name, in: available) else {
-                    throw EditError.unknownSkillInSource(name, spec.submodulePath, available.map(\.name))
+            let chosen: [(name: String, path: String)]
+            if let path, let name = requested.first {
+                guard let match = Adder.find(name, at: path, in: available) else {
+                    let copies = available.filter { SkillDiscovery.matches($0.name, name) }.map(\.path)
+                    throw CommandError("No skill `\(name)` at `\(path)`. Copies: \(copies.isEmpty ? "none" : copies.joined(separator: ", "))")
                 }
-                return match
-            }
-        } else if ui.isInteractive {
-            let labels = available.map { "\($0.name)  (\($0.path))" }
-            let picked = ui.choose("Which skills from \(spec.owner)/\(spec.repository)?", options: labels)
-            chosen = picked.compactMap { label in labels.firstIndex(of: label).map { available[$0] } }
-            do {
+                chosen = [match]
+            } else if !requested.isEmpty {
+                chosen = try requested.map { name in
+                    guard let match = Adder.find(name, in: available) else {
+                        throw EditError.unknownSkillInSource(name, spec.submodulePath, available.map(\.name))
+                    }
+                    return match
+                }
+            } else if ui.isInteractive {
+                let labels = available.map { "\($0.name)  (\($0.path))" }
+                let picked = ui.choose("Which skills from \(spec.owner)/\(spec.repository)?", options: labels)
+                chosen = picked.compactMap { label in labels.firstIndex(of: label).map { available[$0] } }
                 guard !chosen.isEmpty else { throw CommandError("No skills chosen.") }
                 if !noInstall {
                     replaced = installer.replacedCopies(adding: chosen.map { $0.name.lowercased() }, from: spec.submodulePath)
                     try approveReplacing(replaced, ui, yes: yes)
                 }
-            } catch {
-                if isNewSource { try SourceEditor.undoAddSource(spec.submodulePath, repo: repo.root) }
-                throw error
+            } else {
+                throw ValidationError("Pass --skill. Available: \(available.map(\.name).joined(separator: ", "))")
             }
-        } else {
-            throw ValidationError("Pass --skill. Available: \(available.map(\.name).joined(separator: ", "))")
+            return (try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: path,
+                                  install: !noInstall, replacing: replaced, options: options, repo: repo), tag)
         }
-        let names = try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: path,
-                                  install: !noInstall, replacing: replaced, options: options, repo: repo)
 
         if options.json {
             return try printJSON(["source": spec.submodulePath, "tag": tag ?? "", "skills": names.joined(separator: ",")])
@@ -100,7 +95,7 @@ struct AddCommand: ParsableCommand {
     }
 }
 
-/// Writes the skills.json entries for skills chosen from a source `Adder.addSource` has added, records the
+/// Writes the skills.json entries for skills chosen inside `Adder.withSource`, records the
 /// pending change, and installs them. Shared by `add` and `browse`, which ask first: `replacing` names the
 /// copies they got approval to replace. Returns the lowercased names.
 func addChosen(_ chosen: [(name: String, path: String)], available: [(name: String, path: String)],

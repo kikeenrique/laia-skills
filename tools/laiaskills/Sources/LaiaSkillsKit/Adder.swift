@@ -49,26 +49,81 @@ public struct SourceSpec: Sendable, Equatable {
 }
 
 public enum Adder {
-    /// Adds the source as a submodule (or reuses it) pinned to its newest release tag, if it has one.
-    /// Everything is staged. Returns the pinned tag.
-    @discardableResult
-    public static func addSource(_ spec: SourceSpec, repo: URL, shallow: Bool) throws -> String? {
-        let git = Git(repo)
+    /// Adds the source (or reuses it) and runs `use` with its pinned tag. A source this call added is taken
+    /// out again when `use` ends without writing skills.json, whether it failed or just had nothing to add.
+    /// The error is always the original one; a failed undo only goes to `warn`.
+    public static func withSource<Value>(_ spec: SourceSpec, repo: URL, shallow: Bool, warn: (String) -> Void,
+                                         _ use: (String?) throws -> Value) throws -> Value {
         let path = spec.submodulePath
         if try Submodules.load(repo: repo).contains(where: { $0.path == path }) {
-            return Pins.releaseTag(at: try Pins.indexCommit(of: path, repo: repo), git: Git(repo.appendingPathComponent(path)))
+            return try use(Pins.releaseTag(at: try Pins.indexCommit(of: path, repo: repo),
+                                           git: Git(repo.appendingPathComponent(path))))
         }
-        try git.run(["submodule", "add", "--quiet"] + (shallow ? ["--depth", "1"] : []) + ["--", spec.url, path])
+        let contents = try? FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent(path).path)
+        guard contents?.isEmpty != false else { throw EditError.folderInTheWay(path) }
+        let gitFolder = try SubmoduleGitFolder.url(of: path, repo: repo)
+        let reused = SubmoduleGitFolder.exists(gitFolder)
+        if reused { try checkReusable(gitFolder, for: spec) }
+
+        let manifest = repo.appendingPathComponent(Repository.manifestFile)
+        let before = try Data(contentsOf: manifest)
+        defer {
+            if (try? Data(contentsOf: manifest)) == before {
+                do {
+                    try SourceEditor.undoAddSource(path, repo: repo, keepGitFolder: reused)
+                } catch {
+                    warn("Could not take \(path) out again: \(error)")
+                }
+            }
+        }
+        return try use(try addSource(spec, repo: repo, shallow: shallow))
+    }
+
+    /// Stops unless the git folder an earlier `remove` left can serve `spec` without losing anything.
+    private static func checkReusable(_ gitFolder: URL, for spec: SourceSpec) throws {
+        let git = Git(gitFolder)
+        let url = git.attempt("config", "remote.origin.url") ?? "nowhere"
+        guard url == spec.url else {
+            throw EditError.gitFolder(gitFolder.path, "is left from \(url), not \(spec.url); move it away first")
+        }
+        let work = try LocalWork.onlyInDetachedHead(git)
+        guard work.isEmpty else {
+            throw EditError.gitFolder(gitFolder.path, "has work on no branch: \(work.joined(separator: ", ")); "
+                + "give it a branch there, or move the folder away first")
+        }
+    }
+
+    /// Adds the source as a submodule pinned to its newest release tag, if it has one. Everything is staged.
+    /// Returns the pinned tag. Call it through `withSource`, which checks first and cleans up after a failure.
+    @discardableResult
+    static func addSource(_ spec: SourceSpec, repo: URL, shallow: Bool) throws -> String? {
+        let git = Git(repo)
+        let path = spec.submodulePath
+        let source = Git(repo.appendingPathComponent(path))
+        let gitFolder = try SubmoduleGitFolder.url(of: path, repo: repo)
+        let reused = SubmoduleGitFolder.exists(gitFolder)
+        // A reused git folder keeps its history: --depth would cut a full one short.
+        let shallow = reused ? try Git(gitFolder).run("rev-parse", "--is-shallow-repository") == "true" : shallow
+        let depth = shallow ? ["--depth", "1"] : []
+
+        try git.run(["submodule", "add", "--quiet"] + (reused ? ["--force"] : depth) + ["--", spec.url, path])
         if shallow {
             try git.run("config", "--file", ".gitmodules", "submodule.\(path).shallow", "true")
             try git.run("add", ".gitmodules")
         }
-        let source = Git(repo.appendingPathComponent(path))
+        if reused {
+            // git checked out the old HEAD; go where a new clone would be, without moving any branch.
+            try source.run(["fetch", "--quiet", "origin"] + depth)
+            try source.run(["fetch", "--quiet", "origin", "HEAD"] + depth)
+            try source.run("checkout", "--quiet", "--detach", "FETCH_HEAD")
+            try git.run("add", path)
+        }
         // List tags without downloading them: for a shallow source, fetching every tag would pull a
         // snapshot per release.
         let newest = try remoteReleaseTags(source).max()
         if let newest {
-            try source.run(["fetch", "--quiet", "--force", "origin", "tag", newest.tag] + (shallow ? ["--depth", "1"] : []))
+            // Without --force in a reused folder, so that a local tag of that name is never replaced.
+            try source.run(["fetch", "--quiet"] + (reused ? [] : ["--force"]) + ["origin", "tag", newest.tag] + depth)
             try source.run("checkout", "--quiet", newest.tag)
             try git.run("add", path)
         }
