@@ -1,0 +1,15 @@
+Reason: leave writing docs to the documentation skill
+Date: 2026-12-22
+
+diff --git a/SKILL.md b/SKILL.md
+index 3cc1b6e..a3cfd1d 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: docs-sync-audit
+-description: Audit existing technical documentation against implementation, CLI help, configuration and workflows. Use for stale or missing coverage, inconsistent examples, broken links and hard-to-find pages, including after a change. For new documentation, use documentation or documentation-writer.
++description: Audit existing technical documentation against implementation, CLI help, configuration and workflows. Use when asked to check or review docs for stale or missing coverage, inconsistent examples, broken links and hard-to-find pages. To write or update docs, including for a new or changed feature, use documentation or documentation-writer.
+ license: MIT
+ ---
+ 
