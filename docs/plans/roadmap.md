@@ -9,12 +9,12 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Verify OpenCode instruction loading | human owner + tool | Once a model is available on the configured provider, run `mise run laiaskills verify-instructions opencode`. A provider refusal leaves instruction loading untested. |
-| 2 | Finish checking documentation skill selection | tool + owner | Claude Code passed all eight cases on 2026-12-22, one trial each. Left: repeat with Codex when it has quota (its four misses of 2026-12-20 stand), and add a case that asks for a README. Both use paid sessions. |
+| 1 | Verify OpenCode instruction loading | human owner + tool | Blocked on a model the plan allows. On 2026-12-22 the configured Mistral model was refused by the subscription, and `ollama-cloud/gpt-oss:120b` asked for credits (402). Then run `mise run laiaskills verify-instructions opencode`. |
+| 2 | Repeat the documentation skill checks with Codex | tool + owner | Its four misses of 2026-12-20 stand, and the descriptions changed on 2026-12-22. Needs Codex quota. |
 | 3 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
 | 4 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
 | 5 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-16: mise v2026.12.10, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
-| 6 | Clean up after `remove` and a failed `add` | tool | `remove` then `add` of the same source fails, because `remove` leaves the source's folder in `.git/modules` (reproduced on a fixture, 2026-12-22); `SourceEditor.undoAddSource` already deletes it. From reading the code: `add` with a wrong `--skill` or `--path` leaves the new submodule staged. |
+| 6 | Try the `add` and `browse` menus in a terminal | human owner | Both changed on 2026-12-22 (the replace question, undoing a failed add). They have no automated test. |
 
 ## Done
 
@@ -90,6 +90,8 @@ In priority order.
 | 2026-12-22 | **Docs for people.** The first-sync tutorial and the command reference were rewritten in plain language. The design document was split into [How it works, and why](../how-it-works.md), the [detailed design](skills-repo-design.md) and this roadmap. |
 | 2026-12-22 | **Nothing is replaced silently.** `sync` deleted a foreign link in a mirror without saving it; it now goes to backups. `add` replaced a foreign or edited copy without asking; it now asks (`--yes` to skip), and a no leaves the repo unchanged. |
 | 2026-12-22 | **Documentation skills selected by Claude Code.** `verify-skills --agent claude` verified all eight documentation cases, one trial each: four expected loads, no unexpected ones. |
+| 2026-12-22 | **Why the README kept growing.** Claude (Opus 5.6) got the 892-word README of `1d616cc` and was asked to update the project's documentation for `verify-skills`. It loaded `docs-sync-audit`, not `documentation`, and the README reached 1,362 and 1,329 words (1,309 and 1,250 without skills). With both descriptions patched it loaded `documentation`, wrote a separate guide of 555 and 519 words, and the README ended at 917 and 914. One kind of request, two sessions per variant. The new `project-readme` case and both `docs-sync-audit` cases verified. |
+| 2026-12-22 | **`remove` and a failed `add` clean up.** `remove` deletes the source's git folder, so it can be added again, and stops first if the source has uncommitted or unpushed work. `add`, `browse` and `import --apply` take out a source they added when nothing is written to `skills.json`. `add` reuses a folder left by an older `remove`. |
 
 ## Skill discovery check (2026-12-20)
 
