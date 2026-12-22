@@ -4,18 +4,18 @@ Status: **third audit done 2026-12-17**, and the four documentation skills added
 2026-12-23; the earlier ones were 2026-10-08 and 2026-11-10. Each looked for instructions that no longer
 fit the model, the repo, or each other, using the `/claude-api prompt-audit` method (the 2026-12-23 one
 used the same criteria without the guide). Every high- and medium-confidence finding up to the third
-audit is fixed. The three findings of 2026-12-23 wait for the human owner's decision. Re-run the audit
-at the next model release or after a large skill upgrade.
+audit is fixed, and so are the three findings of 2026-12-23. Re-run the audit at the next model release
+or after a large skill upgrade.
 
 ## Documentation skills (2026-12-23)
 
 **Coverage:** the four `SKILL.md` files, the `swift-docc` reference and evals, and the options of the
 `docs-sync-audit` scanner. The `swift-docc` flags and subcommands were compared with `docc --help` from
-Swift 6.4.4, and the scanner was run once on this repo. No skill was run in a session for this audit.
+Swift 6.4.4, and the scanner was run once on this repo.
 
-**Open** (3 medium):
+**Done** (3 medium; results in the [roadmap](roadmap.md)):
 
-| # | What | Proposed patch |
+| # | What | Patch |
 |---|---|---|
 | D1 | `documentation` and `documentation-writer` both claim the page for a new command or option: the first by its description since 2026-12-22, the second as "how-to guides, CLI and configuration reference pages". `documentation` says that a feature gets its own guide, but not how to write one, and never names the other skill | `documentation`: it decides where a change belongs and keeps the README short; the guide or reference page itself follows `documentation-writer` |
 | D2 | `documentation` never says to check commands, options and defaults against the code, and its section lists (rate limits, SDK examples, escalation path) read as required, which invites invented content | `documentation`: check them against the code, say what could not be checked, and leave out sections that don't apply |
