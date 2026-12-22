@@ -117,7 +117,9 @@ Existing files with different content and subsequent local edits cause a conflic
 conflicts and move any rules worth keeping into the sources first. Then run
 `mise run laiaskills sync --instructions-only --adopt-instructions` to back up each conflicting
 file under `~/.agents/.laiaskills/backups/` and replace it. Neither `--force` nor `--yes` authorizes
-that replacement. Other targets can still sync when a conflict occurs.
+that replacement. Other targets can still sync when a conflict occurs. A symlink, folder or unreadable
+file in place of an instruction file or its install record is a conflict that adoption cannot fix:
+follow the conflict message to replace or remove it.
 
 ### Verify instruction loading
 

@@ -92,9 +92,26 @@ public enum Instructions {
                 desired.append(extra)
             }
             let snapshot = state.appendingPathComponent("\(name).json")
-            let previous = try read(snapshot)
-            let record = try previous.map { try JSONDecoder().decode(InstructionSnapshot.self, from: $0) }
-            let original = try read(destination)
+            let original: Data?
+            let previous: Data?
+            let record: InstructionSnapshot?
+            var file = destination
+            var fix = "Replace it with a regular file or remove it."
+            do {
+                original = try read(destination)
+                file = snapshot
+                fix = "It is the install record for \(destination.path). Remove it and run sync again."
+                previous = try read(snapshot)
+                record = try previous.map { try JSONDecoder().decode(InstructionSnapshot.self, from: $0) }
+            } catch {
+                // Only this agent is blocked. Adoption can't fix it, so `adopt` makes no difference.
+                let detail = error is InstructionError
+                    ? "\(error) \(fix)" : "\(file.path) can't be read. \(fix) \(error.localizedDescription)"
+                changes.append(InstructionChange(name: name, action: "conflict", detail: detail, destination: destination,
+                                                 original: nil, desired: desired, snapshot: snapshot,
+                                                 previous: nil, backup: nil))
+                continue
+            }
             let managed = record?.path == destination.path && record?.contents == original
             if managed && original == desired { continue }
 
@@ -126,7 +143,7 @@ public enum Instructions {
         do {
             let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
             guard attributes[.type] as? FileAttributeType == .typeRegular else {
-                throw InstructionError("Expected a regular file at \(file.path).")
+                throw InstructionError("\(file.path) is not a regular file.")
             }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             return nil

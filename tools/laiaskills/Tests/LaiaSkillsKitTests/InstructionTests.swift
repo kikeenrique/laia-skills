@@ -37,7 +37,7 @@ import Testing
         #expect(try plan().isEmpty)
     }
 
-    @Test func adoptionRejectsCollidingTargetsAndSymlinks() throws {
+    @Test func adoptionRejectsCollidingTargets() throws {
         let setup = try SkillsRepoFixture()
         let fixture = setup.fixture
         let repo = try Repository(root: setup.repo)
@@ -46,10 +46,61 @@ import Testing
         #expect(throws: (any Error).self) {
             try Instructions.plan(repo: repo, environment: collision, adopt: true)
         }
+    }
+
+    @Test(arguments: [false, true])
+    func destinationsThatAreNotRegularFilesBlockOnlyTheirAgent(adopt: Bool) throws {
+        let setup = try SkillsRepoFixture()
+        let fixture = setup.fixture
+        let repo = try Repository(root: setup.repo)
+        try fixture.write("repo/tools/config/global-agents.md", "Shared\n")
+        try fixture.write("home/dotfiles/CLAUDE.md", "Personal\n")
+        try fixture.symlink("home/.claude/CLAUDE.md", to: "../dotfiles/CLAUDE.md")
         try fixture.symlink("home/.codex/AGENTS.md", to: "missing.md")
-        #expect(throws: (any Error).self) {
-            try Instructions.plan(repo: repo, environment: setup.environment, adopt: true)
+        try fixture.mkdir("home/.vibe/AGENTS.md")
+
+        let changes = try Instructions.plan(repo: repo, environment: setup.environment, adopt: adopt)
+        #expect(changes.map(\.name) == ["codex", "claude", "opencode", "vibe"])
+        #expect(changes.map(\.action) == ["conflict", "conflict", "install", "conflict"])
+        for (name, path) in ["codex": ".codex/AGENTS.md", "claude": ".claude/CLAUDE.md", "vibe": ".vibe/AGENTS.md"] {
+            let change = try #require(changes.first { $0.name == name })
+            #expect(change.detail.contains("\(fixture.url("home/\(path)").path) is not a regular file."))
+            #expect(!change.detail.contains("--adopt-instructions"))
+            #expect(throws: (any Error).self) { try change.apply() }
         }
+        try #require(changes.first { $0.name == "opencode" }).apply()
+
+        #expect(try fixture.read("home/.config/opencode/AGENTS.md") == "Shared\n")
+        let manager = FileManager.default
+        #expect(try manager.destinationOfSymbolicLink(atPath: fixture.url("home/.claude/CLAUDE.md").path)
+            == "../dotfiles/CLAUDE.md")
+        #expect(try fixture.read("home/dotfiles/CLAUDE.md") == "Personal\n")
+        #expect(try manager.destinationOfSymbolicLink(atPath: fixture.url("home/.codex/AGENTS.md").path) == "missing.md")
+        #expect(!fixture.exists("home/.codex/missing.md"))
+    }
+
+    @Test(arguments: [false, true])
+    func unusableInstallRecordsBlockOnlyTheirAgent(adopt: Bool) throws {
+        let setup = try SkillsRepoFixture()
+        let fixture = setup.fixture
+        let repo = try Repository(root: setup.repo)
+        let records = "home/.agents/.laiaskills/instructions"
+        try fixture.write("repo/tools/config/global-agents.md", "Shared\n")
+        for change in try Instructions.plan(repo: repo, environment: setup.environment) { try change.apply() }
+        try fixture.write("\(records)/codex.json", "not JSON")
+        try FileManager.default.removeItem(at: fixture.url("\(records)/vibe.json"))
+        try fixture.symlink("\(records)/vibe.json", to: "missing.json")
+        try fixture.write("repo/tools/config/global-agents.md", "Revised\n")
+
+        let changes = try Instructions.plan(repo: repo, environment: setup.environment, adopt: adopt)
+        #expect(changes.map(\.name) == ["codex", "claude", "opencode", "vibe"])
+        #expect(changes.map(\.action) == ["conflict", "update", "update", "conflict"])
+        for change in changes where change.action == "conflict" {
+            #expect(change.detail.contains(fixture.url("\(records)/\(change.name).json").path))
+            #expect(!change.detail.contains("--adopt-instructions"))
+        }
+        #expect(try fixture.read("home/.codex/AGENTS.md") == "Shared\n")
+        #expect(try fixture.read("\(records)/codex.json") == "not JSON")
     }
 
     @Test func editsAfterPlanningArePreservedEvenDuringAdoption() throws {

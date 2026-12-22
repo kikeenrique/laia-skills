@@ -61,6 +61,38 @@ import Testing
         #expect(try fixture.read(claude) == "Edited locally")
     }
 
+    @Test func linkedInstructionFileDoesNotStopTheRestOfSync() throws {
+        let setup = try SkillsRepoFixture()
+        let fixture = setup.fixture
+        let claude = "home/.claude/CLAUDE.md"
+        try fixture.write("repo/tools/config/global-agents.md", "Shared rules\n")
+        try fixture.write("home/dotfiles/CLAUDE.md", "Personal rules")
+        try fixture.symlink(claude, to: "../dotfiles/CLAUDE.md")
+
+        let plan = try laiaskills(setup, "sync", "--dry-run", "--json")
+        #expect(plan.status == 0, "\(plan.stderr)")
+        let planned = try plan.jsonArray().first { $0["action"] as? String == "conflict" }
+        #expect(planned?["name"] as? String == "instructions/claude")
+        #expect((planned?["detail"] as? String)?.contains("is not a regular file") == true)
+
+        let sync = try laiaskills(setup, "sync", "--yes", "--adopt-instructions", "--json")
+        #expect(sync.status == 1, "\(sync.stderr)")
+        #expect(try sync.jsonArray().filter { $0["action"] as? String == "conflict" }.count == 1)
+        #expect(fixture.exists("home/.agents/skills/alpha/SKILL.md"))
+        #expect(fixture.exists("home/.agents/skills/beta/SKILL.md"))
+        for path in [".codex/AGENTS.md", ".config/opencode/AGENTS.md", ".vibe/AGENTS.md"] {
+            #expect(try fixture.read("home/\(path)") == "Shared rules\n")
+        }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: fixture.url(claude).path)
+            == "../dotfiles/CLAUDE.md")
+        #expect(try fixture.read("home/dotfiles/CLAUDE.md") == "Personal rules")
+
+        try fixture.write("home/.codex/AGENTS.md", "Edited locally")
+        let findings = try laiaskills(setup, "doctor", "--json").jsonArray()
+            .filter { $0["check"] as? String == "instructions" }
+        #expect(findings.count == 2)
+    }
+
     // MARK: Install and drift
 
     @Test func syncInstallsEverythingAndListReportsIt() throws {

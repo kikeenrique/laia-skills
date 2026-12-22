@@ -79,6 +79,14 @@ import Testing
         #expect(!setup.fixture.exists("home/opencode.args"))
     }
 
+    @Test func linkedInstructionFileIsDriftAndOthersAreStillChecked() throws {
+        try FileManager.default.removeItem(at: setup.fixture.url("home/.codex/AGENTS.md"))
+        try setup.fixture.symlink("home/.codex/AGENTS.md", to: "missing.md")
+        let rows = try runCLI("verify-instructions", "codex", "claude", "--json").jsonArray()
+        #expect(rows.map { $0["status"] as? String } == ["drift", "verified"])
+        #expect(!setup.fixture.exists("home/codex.args"))
+    }
+
     @Test func refusesUnknownAgentBeforeLaunchingAny() throws {
         #expect(try runCLI("verify-instructions", "codex", "unknown").status != 0)
         #expect(!setup.fixture.exists("home/codex.args"))
