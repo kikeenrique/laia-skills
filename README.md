@@ -37,7 +37,7 @@ mise run laiaskills sync --dry-run   # what would change on this machine?
 mise run laiaskills sync             # apply it
 ```
 
-- [First sync](docs/cli/first-sync.md): start here
+- [Set up a new machine](docs/cli/first-sync.md): start here
 - [All commands](docs/cli/commands.md)
 - [Why it works this way](docs/plans/skills-repo-design.md)
 

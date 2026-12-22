@@ -1,94 +1,108 @@
-# First sync with laiaskills
+# Set up a new machine
 
-This tutorial takes an existing checkout through its first local installation of pinned skills
-and global agent instructions. At the end, `list` shows their installation state and `doctor`
-reports any remaining problems.
+At the end, every coding agent on this machine has the skills from this repo and follows the same
+personal rules. A skill is a folder of instructions that teaches an agent one kind of task.
 
-## Starting point
+You need macOS or Linux, Swift 6.4 or newer, [mise](https://mise.jdx.dev) and about 3 GB of disk space.
 
-Use a local checkout of laia-skills whose Git submodules have already been initialized, with
-Swift 6.4 or newer and mise available on macOS or Linux. Run the commands from the repository
-root. The CLI installs managed skill copies into `~/.agents/skills` and creates links in the
-configured agent folders. Existing installations may be present.
-
-## Inspect the current state
+## 1. Get the repo
 
 ```sh
-mise run laiaskills list
-mise run laiaskills sources
+git clone https://github.com/kikeenrique/laia-skills.git
+cd laia-skills
+```
+
+## 2. Download the skills
+
+Most skills live in other people's repos. This downloads them all:
+
+```sh
+git submodule update --init
+```
+
+One of them, `third-party/kikeenrique__xcode-skills`, is private. Git needs a GitHub login that can
+read it. If you have no access, skip it:
+
+```sh
+git config submodule.third-party/kikeenrique__xcode-skills.update none
+git submodule update --init --force
+```
+
+If any download fails, git leaves the others empty too. Fix the cause, then run that last command.
+
+Now check that nothing is missing:
+
+```sh
 mise run laiaskills doctor
 ```
 
-The list displays skill names, pinned versions, installation status and mirror status. Check
-that `sources` identifies the source pins and that any reported source resolution errors are
-addressed before syncing. The doctor findings establish the starting state, including existing
-skill and instruction conflicts. None of these commands installs skills or fetches newer releases.
+Warnings are normal at this point. If you see `not checked out`, that download is missing. Without
+access to the private repo, expect that error for each of its skills.
 
-Some skills have two names. For example, the canonical key `swiftui-pro` installs under
-`swiftui-code-review`. The table shows both and the canonical key is used for commands such
-as `show swiftui-pro`. See [Give a skill a different name](local-names.md).
+## 3. Read the rules
 
-## Preview the full sync
+The next steps also install the repo owner's personal rules for agents. They apply in **all your
+projects**, so read [the shared rules](../../tools/config/global-agents.md) and
+[the extra ones for each agent](../../tools/config/instructions/) first.
 
-Review the [shared rules](../../tools/config/global-agents.md) and
-[agent-specific instructions](../../tools/config/instructions/) first. These files are installed
-as global instructions that apply across projects.
+## 4. Preview
 
 ```sh
 mise run laiaskills sync --dry-run
 ```
 
-The plan identifies skills to install, update, replace, remove or relink, and skills skipped
-because of local edits. It also shows planned changes and conflicts for global instructions.
-A checkout that already matches the installation may report that everything is in sync.
+This changes nothing. On a new machine, almost every line says `install`:
 
-For managed third-party copies that contain edits worth keeping, the `patch` command
-described in the [command reference](commands.md) captures those edits before replacement. Review any removals, errors and instructions conflicts
-before continuing.
+```text
+xctrace                                       install
+instructions/codex                            install
+instructions/claude                           install
+```
 
-## Apply the reviewed plan
+`conflict` means you already have a rules file for that agent. Sync will leave it alone.
+[Decide what to keep](agent-instructions.md#if-sync-reports-a-conflict) now or later.
 
-Once the human owner has chosen the full skill and global instruction sync, run:
+## 5. Apply
 
 ```sh
 mise run laiaskills sync
 ```
 
-Confirm replacement of other tools' copies or removal of recorded skills only when the
-displayed changes are intended. Previous copies go to backups. Modified managed skill copies
-are skipped by default.
-
-A full sync also migrates global instructions. If existing instruction files differ from
-the repository versions, the CLI reports conflicts and leaves those files in place. Other
-targets can still sync. Move any existing rules worth preserving into the repository's shared
-or agent-specific instruction sources, review all conflicts, and preview the adoption:
-
-```sh
-mise run laiaskills sync --instructions-only --adopt-instructions --dry-run
+```text
+Synced 85 skills.
+Synced instructions for 4 agents.
 ```
 
-When the human owner chooses to adopt the repository instructions, run:
+Sync asks before it removes a skill or replaces one that another tool put in `~/.agents/skills`.
+Answer No and it stops without changing anything. Replaced skills are saved in
+`~/.agents/.laiaskills/backups/`.
+
+It does not ask about a skill folder of the same name in `~/.claude/skills`, but saves that too.
+
+## 6. Check that it worked
+
+Preview again:
 
 ```sh
-mise run laiaskills sync --instructions-only --adopt-instructions
-```
-
-Adoption backs up the conflicting files before replacing them. Details and target paths are in
-[Share your rules with every agent](agent-instructions.md). A named skill sync
-such as `mise run laiaskills sync replay` is available for skill-only work.
-
-## Check the result
-
-```sh
-mise run laiaskills list
-mise run laiaskills doctor
 mise run laiaskills sync --dry-run
 ```
 
-Enabled managed skills should show `up to date`, disabled skills show `disabled`, and
-applicable mirror links should be linked. Inspect any remaining doctor findings and repeat
-the dry run after resolving them. A completed full sync has no outstanding planned changes.
-Start a fresh agent session to load changed global instructions.
+```text
+All 85 skills are in sync.
+```
 
-The local file comparison is sufficient for this tutorial. To test real agent sessions as well,
-see [Check that agents load the rules and skills](verify.md).
+Then start a new agent session. Open ones keep the old rules.
+
+## If something goes wrong
+
+- **Some skills are `not checked out`.** Go back to step 2. The preview says `install` even for these,
+  but sync cannot install them. It still installs the rest.
+- **Sync ends with an error.** Read the list under `Warning`: it names each problem. A rules conflict
+  also counts as an error, even when everything else worked.
+- **Anything else.** Run `mise run laiaskills doctor` again. It explains what it finds.
+
+## Where to go next
+
+- [Change the rules](agent-instructions.md)
+- [Check that agents use the rules and skills](verify.md)
+- [See all commands](commands.md)
