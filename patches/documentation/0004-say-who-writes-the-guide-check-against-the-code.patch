@@ -1,0 +1,22 @@
+Reason: Say who writes the guide, check against the code and leave out what does not apply
+Date: 2026-12-22
+
+diff --git a/SKILL.md b/SKILL.md
+index 3e1368c..b5f4f9d 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -7,8 +7,14 @@ description: Write or update a project's documentation. Use when a new or change
+ 
+ Write clear, maintainable technical documentation for different audiences and purposes.
+ 
++For a new or changed feature, first decide where it belongs: correct the pages that already cover it, and give it its own guide or reference page when it needs more than that. Write that page with the `documentation-writer` skill if it is installed.
++
++Check commands, options, defaults and examples against the code or the tool's own help, and say which could not be checked.
++
+ ## Document Types
+ 
++The lists below are what a reader usually needs. Leave out what doesn't apply or can't be confirmed from the project; don't invent it.
++
+ ### README
+ - Fits on about one page
+ - What the project does and why, in words a newcomer understands
