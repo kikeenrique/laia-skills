@@ -7,6 +7,13 @@
     "prompt": "Turn Operations.md into a short on-call runbook for a failed Finch worker deployment. Include the rollback trigger, how to preserve queued rows, when to resume intake and when to escalate."
   },
   {
+    "id": "project-readme",
+    "skill": "documentation",
+    "shouldTrigger": true,
+    "fixture": "finch",
+    "prompt": "Write a README for the Finch project from the files here, for someone who has just found it and wants to try it."
+  },
+  {
     "id": "incident-message",
     "skill": "documentation",
     "shouldTrigger": false,
