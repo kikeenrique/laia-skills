@@ -15,6 +15,7 @@ Start with local state before changing files:
 
 ```bash
 mise --version
+mise status      # 2026.12.11+: tools, tasks, env names; read-only, never loads untrusted config
 mise doctor
 mise config
 mise ls --current
@@ -30,7 +31,7 @@ If a command option matters, verify with `mise <subcommand> --help` because mise
 | Install mise, activate shells, or get a project started | [getting-started.md](references/getting-started.md) |
 | Choose between `mise activate`, shims, `mise exec`, `mise env`, and `mise run`; shell completions for tools (`[completions]`) | [activation.md](references/activation.md) |
 | Edit `mise.toml`, config precedence, local files, global `config.override.toml`, config environments, `mise config explain`, or the `mise lsp` editor server | [config.md](references/config.md) |
-| Manage tool versions, backends, registry tools, upgrades and pruning, upgrade pull requests (`mise upgrade --pr`), vulnerability checks (`mise audit`), SBOMs (`mise sbom`), tool auto-updates, agent skills (`[skills]`, `mise skills`), Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
+| Manage tool versions, backends, registry tools, upgrades and pruning, upgrade pull requests (`mise upgrade --pr`, `[upgrade_prs]`), Nix tools and flakes (`mise nix`, `--flake`), native libraries (`[packages]`), vulnerability checks (`mise audit`), SBOMs (`mise sbom`), tool auto-updates, agent skills (`[skills]`, `mise skills`), Java vendors, or `.tool-versions` migration | [dev-tools.md](references/dev-tools.md) |
 | Add env vars, dotenv loading, templates, prompted `[vars]`, or exported env output | [environments.md](references/environments.md) |
 | Define, run, debug, or optimize `mise run` tasks, including monorepo targets, retries, shards, version matrices, runs over SSH (`mise run --on`), `[daemons]`, and fnox task secrets | [tasks.md](references/tasks.md) |
 | Cache task artifacts, infer a workspace graph, or run only affected projects | [workspaces-and-caching.md](references/workspaces-and-caching.md) |
@@ -41,7 +42,7 @@ If a command option matters, verify with `mise <subcommand> --help` because mise
 | Add hooks, watch files, install scripts, CI files, or generated docs/stubs | [hooks-and-generate.md](references/hooks-and-generate.md) |
 | Apply Node.js, Python, or Ruby cookbook patterns | [language-cookbooks.md](references/language-cookbooks.md) |
 | Set up mise in GitHub Actions with `jdx/mise-action` (inputs, caching, lockfiles, v5 upgrade) | [github-actions.md](references/github-actions.md) |
-| Lockfiles, release-age policy, trust, safe mode, sandboxing, CI, monorepo roots, MCP | [advanced.md](references/advanced.md) |
+| Lockfiles, verifying installed tools, release-age policy, trust, safe mode, sandboxing, CI, monorepo roots, MCP, project dependencies (`mise deps`, `mise deps upgrade`) | [advanced.md](references/advanced.md) |
 
 ## Working Rules
 

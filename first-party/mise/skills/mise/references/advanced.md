@@ -23,7 +23,7 @@ mise lock --sidecars [--json]           # list native dependency sidecar dirs; w
 mise backends switch [tool] [--dry-run] # move lock entries to the registry's new backend
 ```
 
-New lockfiles use the current format (`lockfile_version = 5`); older lockfiles keep their format during ordinary updates so collaborators on older mise can still read them, until `mise lock --upgrade`. Version 1 records each original request in `specifiers` so overlapping requests such as `"1"` and `"1.0.0"` resolve reliably; version 2 references native npm (aube) and uv dependency graphs in sidecar directories (`.mise/locks/<tool>/<version>/` next to `mise.lock` — commit them); version 3 records forge repository IDs for Packslip signatures; version 4 the npm provenance source repository; version 5 `[package-pins]`. Since 2026.12.3 a lockfile that records a declared `[skills]` entry moves to version 6 (and back when the last one is removed), which older mise cannot read (see Agent Skills in [dev-tools.md](dev-tools.md)). Older mise rejects newer lockfile versions.
+New lockfiles use the current format (`lockfile_version = 5`); older lockfiles keep their format during ordinary updates so collaborators on older mise can still read them, until `mise lock --upgrade`. Version 1 records each original request in `specifiers` so overlapping requests such as `"1"` and `"1.0.0"` resolve reliably; version 2 references native npm (aube) and uv dependency graphs in sidecar directories (`.mise/locks/<tool>/<version>/` next to `mise.lock` — commit them); version 3 records forge repository IDs for Packslip signatures; version 4 the npm provenance source repository; version 5 `[package-pins]`. Since 2026.12.3 a lockfile that records a declared `[skills]` entry moves to version 6 (and back when the last one is removed), which older mise cannot read (see Agent Skills in [dev-tools.md](dev-tools.md)); since 2026.12.15 native `[packages]` need version 7. Older mise rejects newer lockfile versions.
 
 When you name platforms (`--platform` or `lockfile_platforms`), `mise lock` warns since 2026.10.12 for each tool version with no build for one of them (`apko@0.30.0 is not available for windows-x64; it will not install there`); exit status is unchanged. Since 2026.11.12 it records such platforms in the entry's `unsupported_platforms` (instead of a platform entry), so `mise lock --check` passes them unless you name the platform with `--platform`/`lockfile_platforms` (then it fails with `has no build for platform`; set the tool's `os` option instead), and auto-lock stops retrying them; `mise lock` retries them and fills them in once a build appears. A platform missing for any other reason (e.g. a failed download) still fails the check. `mise lock` also refuses, in the default `generate` mode too, a version upgrade that would drop a platform the old locked version supported, rather than pruning it silently.
 
@@ -46,7 +46,21 @@ Since 2026.12.8:
 - A tool whose version does not change keeps its locked URL and checksum even when the publisher rebuilt that version (as python-build-standalone does); to take the newer build, remove the tool's entry from `mise.lock` and run `mise lock`.
 - `mise lock` and `mise lock --check` honor `--quiet` (2026.12.7): routine status is hidden; errors, exit codes, `--json`, and dry-run plans are unchanged.
 
-Monorepos can use one root lockfile with `[monorepo] lockfile = true`. Per-subproject lockfiles start warning in mise 2026.12.0 and the unset default flips to root lockfiles in 2027.6.0.
+### Verifying Installed Tools
+
+A lockfile checksum covers the download, not the files on disk. Experimental `verify_installs = true` (2026.12.11; with `experimental = true`; `MISE_VERIFY_INSTALLS`) makes `mise lock` and `mise install` record a `tree` digest of each platform's unpacked files, and `mise install` then reinstalls a tool whose files differ. It is meant for CI that restores `installs/` from a cache:
+
+```bash
+mise lock --verify       # record digests once without the setting
+mise install --verify    # check and repair once
+MISE_EXPERIMENTAL=1 MISE_VERIFY_INSTALLS=1 mise doctor   # 2026.12.12: report and fail, change nothing
+```
+
+- Covered: `github`, `gitlab`, `forgejo`, `aqua`, `http`, `s3`, `packslip`. `node` is recorded but never checked, and `go` is checked only with `go.set_gobin = false` or `GOBIN` outside the install. Package-manager backends, source builds, and tools with a `postinstall` hook are reported as not verified.
+- Digests marked `tree_source = "mise-versions"` came from that host's archive lists; until an install without `--locked` confirms one, a mismatch only warns.
+- Only `mise install` (and `mise doctor`) checks: run it before anything uses the restored tools, and take `mise.lock` from the commit, not the cache. An older mise drops the digests when it rewrites the lockfile.
+
+Monorepos can use one root lockfile with `[monorepo] lockfile = true`. While a config root is missing from the checkout (e.g. `git sparse-checkout`), mise removes nothing from the root lockfile (2026.12.11); run `mise lock` in a full checkout to prune. Per-subproject lockfiles start warning in mise 2026.12.0 and the unset default flips to root lockfiles in 2027.6.0.
 
 Commit:
 
@@ -173,7 +187,7 @@ Set `MISE_VERSION` to select a release; the wrapper otherwise defaults to the ve
 
 Cache installed tools with a key covering runner OS/arch, mise config, and the lockfile, and still run `mise install` after restoring. Use `mise lock --platform ...` beforehand if lockfiles lack the CI platform, and configure GitHub authentication for uncached release metadata.
 
-Since 2026.10.7 mise keeps finished downloads in a content-addressed cache, `$MISE_CACHE_DIR/downloads-cas` (`download_cache`, default on; `download_cache_max_size`, default `2GiB`, `0` = unlimited, LRU eviction). A file is reused when the server answers `304 Not Modified` or when a checksum is pinned in tool options or `mise.lock`. With `locked` or `paranoid`, only pinned downloads are stored or reused, so restoring `downloads-cas` in CI is a cache you can trust — unlike a restored `installs/`, which mise cannot verify against the lockfile. `always_keep_download` is deprecated (warns from 2026.11.0, removed in 2027.11.0); it now only matters for files an asdf plugin script downloads itself.
+Since 2026.10.7 mise keeps finished downloads in a content-addressed cache, `$MISE_CACHE_DIR/downloads-cas` (`download_cache`, default on; `download_cache_max_size`, default `2GiB`, `0` = unlimited, LRU eviction). A file is reused when the server answers `304 Not Modified` or when a checksum is pinned in tool options or `mise.lock`. With `locked` or `paranoid`, only pinned downloads are stored or reused, so restoring `downloads-cas` in CI is a cache you can trust — unlike a restored `installs/`, which mise trusts as is unless `verify_installs` is on (see [Verifying Installed Tools](#verifying-installed-tools)). `always_keep_download` is deprecated (warns from 2026.11.0, removed in 2027.11.0); it now only matters for files an asdf plugin script downloads itself.
 
 For untrusted PR config, run bots under `MISE_SAFE=1`.
 
@@ -212,6 +226,8 @@ For higher assurance, `paranoid = true` (global-only; `MISE_PARANOID=1`) turns o
 paranoid = ["env_files"]   # e.g. approve find_up .env files without changing project trust
 ```
 
+Default trust is bound to a config's path, not its content, so an edit a coding agent makes to a trusted `mise.toml` (a new `[hooks]` `enter` command, say) runs at the user's next `cd`, outside the agent's sandbox. The docs recommend `mise settings add paranoid config` for people who run agents in trusted projects; remove `trusted_config_paths` entries covering them, since those stay trusted by path.
+
 ## Important Settings
 
 Set through `mise settings key=value`, env vars, or config:
@@ -238,6 +254,8 @@ Settings that have no effect are now deprecated — remove them: `plugin_autoupd
 Global-only hardening settings added in 2026.10.19: `github.enterprise_hosts = ["github.mycompany.com"]` lists GitHub Enterprise Server hosts that may receive your GitHub token on `/api/v3` URLs (otherwise only `api.github.com`, `api.*.ghe.com`, and a tool's own `api_url` origin get it), and `extract_max_ratio` (default `100`, `0` = unlimited) fails an install whose archive unpacks past 256 MiB and that many times its download size (since 2026.12.10 also for vfox plugin archives, conda packages and channel indexes, and `mise oci` base image layers, counted together per install or image). Since 2026.10.20 `system_packages.elevate_with` is global-only too (a project value is ignored with a warning).
 
 Network settings: `extra_ca_certs` (2026.10.24; `MISE_EXTRA_CA_CERTS`) is a PEM bundle mise's HTTP clients trust in addition to the usual roots — e.g. a TLS-inspecting proxy's CA; `ipv4_only = true` (2026.10.22) connects over IPv4 only, for hosts that fail over IPv6.
+
+`prompt = false` (2026.12.13; global-only, `MISE_PROMPT=0`) makes mise fail instead of asking, for a terminal nobody watches such as a coding agent's PTY: untrusted config gives the usual "not trusted" error and confirmations fail naming `--yes`. Unlike `yes`, it approves nothing.
 
 Useful env vars:
 
@@ -296,6 +314,35 @@ mise deps add npm:react
 
 `[deps] disable = ["npm"]` turns a provider off; providers also accept `depends`, `timeout`, and `dir`. Since 2026.12.6, in an activated shell mise also warns at the next prompt when an auto provider's `sources` change (e.g. after `git pull`), and the `bundler` provider is stale whenever the project's Ruby changes (since 2026.12.1). `status.deps_stale_reminder = "1h"` (2026.12.8; `MISE_STATUS_DEPS_STALE_REMINDER`, default `0s` = never) repeats that warning at the first prompt after each interval until `mise deps` runs; it does nothing when `status.show_deps_stale` is `false`. Auto providers run before `mise x` and `mise run`; keep this explicit because dependency installs can execute package-manager code and affect task latency.
 
+### Upgrading Project Dependencies
+
+`mise deps upgrade [provider]` (2026.12.11) refreshes the lockfiles in the current directory, with no `[deps]` entry needed; it does not install anything:
+
+```bash
+mise deps upgrade --dry-run                      # bundler, cargo, go, npm, uv: whichever lockfiles exist
+mise deps upgrade --minimum-release-age 7d       # Go cannot apply an age (use 0s for it); Cargo needs 1.97+
+mise deps upgrade cargo --package serde          # one package (bundler, cargo, go)
+mise deps upgrade npm --bump --package typescript --dry-run --json   # raise the manifest requirement too; needs a provider
+mise deps upgrade docker --bump                  # named only: pin/refresh image digests in Dockerfiles and workflows
+mise deps upgrade github-actions                 # named only: update SHA pins; needs `mise use arbitre gh-actions-lock`
+mise deps upgrade cargo --bump --pr              # 2026.12.13, experimental: pull request on mise/deps-<provider>
+```
+
+- `npm` uses the embedded aube for the first of `aube-lock.yaml`, `pnpm-lock.yaml`, `bun.lock`, `yarn.lock`, `npm-shrinkwrap.json`, `package-lock.json`. It writes npm v3 / pnpm v9 lockfiles, so an older one changes format.
+- `github-actions` ran `jactionlint` before it was renamed `arbitre`; an installed `jactionlint` still works with a deprecation warning.
+- `mise upgrade --deps` runs these after the tool upgrade (not `docker` or `github-actions`, and never bumping requirements). For scheduled pull requests, see `[upgrade_prs]` in [dev-tools.md](dev-tools.md).
+- `--pr` pushes a branch and opens a pull request: run it only when the user asked for that.
+
+Register another ecosystem with a command that runs on copies of the listed files; only changes to those files are copied back:
+
+```toml
+[deps.hex.upgrade]
+files = ["mix.exs", "mix.lock"]
+run = "mix deps.update --all"
+```
+
+Instead of `run`, `plan` and `apply` commands (JSON on stdin) or `plugin = "<installed vfox plugin>"` support `--package`, `--bump`, and a release age; see the [deps docs](https://mise.jdx.dev/dev-tools/deps.html#upgrade).
+
 ## Monorepos
 
 Basic monorepo tasks are **stable**. See [tasks.md](tasks.md) for target syntax and [workspaces-and-caching.md](workspaces-and-caching.md) for the workspace graph, `--affected` (stable since 2026.10.6), and the experimental task artifact cache.
@@ -314,13 +361,14 @@ config_roots = [
 `experimental_monorepo_root` was renamed to `monorepo_root`. Prefer explicit `[monorepo].config_roots`; automatic discovery is deprecated. Discovery tuning lives in `task.monorepo_depth`, `task.monorepo_exclude_dirs`, and `task.monorepo_respect_gitignore`.
 
 ```bash
-mise install --monorepo        # union of tools from every config root
-mise ls --monorepo
+mise install --monorepo        # union of tools from every config root, plus the monorepo root's own
+mise ls --monorepo             # leaves out a root version every config root overrides; don't use it alone for cache keys
 ```
 
 ## Performance And Debugging
 
 - Use `MISE_JOBS=1` or `mise --jobs 1 ...` for deterministic install/task ordering while debugging.
+- Use `mise status [--json]` (2026.12.11) for a read-only summary of a project: config files, tools and what is missing, tasks, env variable names (never values), and lockfiles. It runs offline and lists untrusted config without loading it or asking to trust it, so it is the safe first command in an unknown checkout.
 - Use `mise config` to inspect the merged config and loaded files.
 - Use `mise env --json-extended` to inspect env source details.
 - Use `MISE_NO_CONFIG=1`, `MISE_NO_ENV=1`, or `MISE_NO_HOOKS=1` to isolate config, env, or hook problems.
@@ -358,5 +406,5 @@ mise install --locked --include-lazy &&
 ```
 
 - Declare every tool the sandbox needs in `[tools]`: `--include-task-tools` installs task-only tools, but they can resolve without a lockfile entry even with `--locked`. A global override file can replace a project pin and is exempt from `--locked`.
-- `mise install --dry-run-code` previews pending installs (status 1 means work needed or failure); `mise doctor --json` reports missing installs; neither proves an executable works, and `--locked` checks downloads, not files already installed. Declare `[doctor.checks]` for the expected executable and version.
+- `mise install --dry-run-code` previews pending installs (status 1 means work needed or failure); `mise doctor --json` reports missing installs; neither proves an executable works, and `--locked` checks downloads, not files already installed (for those, see [Verifying Installed Tools](#verifying-installed-tools)). Declare `[doctor.checks]` for the expected executable and version.
 - For a damaged install prefer a clean sandbox or a fresh install directory over a forced reinstall. `mise reshim` fixes stale shims, not missing binaries, and `mise prune` should not be run automatically on a shared store.

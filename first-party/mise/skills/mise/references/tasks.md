@@ -253,6 +253,8 @@ run = "npm test"
 
 `enable_tools = ["shellcheck"]` on a task (2026.12.10) runs it with only those tools of `[tools]` on `PATH` (plus its own `tools`, its matrix tools, and `mise run --tool`), and only they enter its cache key, so a new version of a tool the task does not use leaves its cached result valid. Name tools as `[tools]` does (`shellcheck` does not match `aqua:koalaman/shellcheck`; mise warns on a name that matches none), list a runtime another backend needs (`node` for `npm:prettier`), and keep the versions in another file than the one defining the task (a `conf.d` file, `.tool-versions`), because the defining file is part of the key. It does not apply to dependencies, and a tool reachable through shims or the inherited `PATH` can still run.
 
+`packages = { sqlite = "*" }` on a task (2026.12.15, experimental) gives it native libraries, and `mise run --flake <task>` runs it in a local Nix flake's dev shell; see Nix Tools, Flakes, And Native Libraries in [dev-tools.md](dev-tools.md).
+
 ## Retry, Shard, Matrix
 
 All three are experimental (`experimental = true` or `MISE_EXPERIMENTAL=1`).
@@ -279,7 +281,7 @@ matrix = { node = ["20", "22", "24"] }      # 2026.12.9: one run (cell) per comb
 
 Experimental (2026.12.10, `experimental = true`): `mise run --on <host> build` runs the task's commands on another machine over SSH. `<host>` is a `[bootstrap.remote.hosts]` inventory name or an SSH destination (`ci@build.example.com`); the local machine must be Linux or macOS, the host a POSIX system (no Windows).
 
-- mise sends only the files the task's `sources` select, the loaded project config files and their `mise.lock`, and the direct dependencies' declared `outputs`, into a temporary directory removed when the run ends; it brings back the task's declared `outputs` (replacing them locally). Every task of the run, dependencies included, needs `sources`; a file the task reads but does not declare is missing on the host.
+- mise sends only the files the task's `sources` select, the loaded project config files and their `mise.lock` (with its `.mise/locks/` graphs since 2026.12.11), and the direct dependencies' declared `outputs`, into a temporary directory removed when the run ends; it brings back the task's declared `outputs` (replacing them locally). Every task of the run, dependencies included, needs `sources`; a file the task reads but does not declare is missing on the host.
 - The host's mise (uploaded for the run unless the inventory host sets `install_mise` and friends) installs the project's tools there, honoring the lockfile, and runs `[deps]` providers from the sent files. Global-config tools are not available.
 - The shell environment is not sent, except variables named in `cache.env`; `[env]` and templates are rendered on the host; secrets and `pass_through_env` are not forwarded.
 - Freshness, the artifact cache, `skip_if`, and `confirm` are checked locally first, so an up-to-date or cached task opens no connection; a result from the host is not stored in the artifact cache. On a host with another OS or architecture mise warns once: the outputs that come back are the host's.

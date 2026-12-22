@@ -109,6 +109,46 @@ By default any workflow of the repository may sign a GitHub release. Pin the sig
 
 The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools to `packslip`, `aqua`, or `github`. The experimental `spinel:` backend (2026.10.2) compiles a Ruby CLI from GitHub source into a native binary and needs the `spinel` compiler and a C compiler; since 2026.10.5 its installs require `experimental = true`. It may be removed, so avoid it for team config.
 
+### Nix Tools, Flakes, And Native Libraries
+
+Experimental (2026.12.15, `experimental = true`; Linux and macOS). No Nix installation, daemon, or root is needed: mise fetches signed objects from the public Nix cache into a private store of its own.
+
+```bash
+mise use nix:jq                      # a nixpkgs tool; no --system/--shared installs
+mise nix dev '.#ci' -- jq --version  # one command in a local flake's dev shell (sandboxed: no network, shellHook skipped)
+mise nix build -o result             # build a flake package; also `mise nix run`, `mise nix eval`
+mise x --flake -- make test          # add the flake's dev shell to mise's own environment; also `mise run`, `mise env`
+mise nix store gc --dry-run          # also status, repair, setup, teardown
+```
+
+- `nix.prefer = true` picks the `nix:` backend for registry tools that offer one (`jq`, `fd`, `fzf`, `just`, … on linux-x64 and macos-arm64); an explicit backend or a lockfile entry still wins.
+- A flake must be trusted. What the cache lacks is built in a sandbox (Bubblewrap / Seatbelt); `--no-build` or `nix.local_builds = false` fails instead. `flake.lock` and `mise.lock` stay separate, and activation never loads a flake.
+- With `--flake`, the shell's variables and `PATH` win over tools and `[env]`. Its `shellHook` runs only with `mise x --flake --hook`, on the host with the user's permissions, after they approve its text; do not approve it for them.
+- `mise nix store setup` creates a real `/nix/store` through `sudo` (an APFS volume on macOS) and sets `nix.system_store`; it is optional, so run it only when the user asks. `teardown` deletes the store.
+
+`[packages]` declares native libraries (headers, `pkg-config`, CMake) for a project or a task, on Unix, from Conda by default. Commands on `PATH` still belong in `[tools]`, and machine-wide packages in `[bootstrap.packages]`:
+
+```toml
+[settings]
+experimental = true
+lockfile = true
+
+[packages]
+zlib = "*"
+"conda:openssl" = ">=3"
+
+[tasks.test.packages]
+sqlite = "*"
+```
+
+```bash
+mise pkg add openssl zlib        # alias of `mise packages`; --task <name>, --dry-run; also remove, upgrade, ls, why
+mise lock && mise install --locked
+mise exec -- pkg-config --modversion zlib
+```
+
+A group resolves as one solution from one provider: with `nix:`, prefix every package. Conda archives that need prefix relocation, package hooks, or a Python environment are rejected. Recording packages moves the lockfile to version 7, which older mise cannot read, so update everyone first.
+
 ### GitHub Asset Selection
 
 ```toml
@@ -178,7 +218,18 @@ The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools
   The `aws-cli` registry shorthand already sets these for Windows.
 - `aqua:` on a host whose glibc is older than the gnu build needs (2026.12.8): after unpacking, mise installs the asset the registry recipe names instead. Install time only: `mise lock` still records the glibc build, and an asset already pinned in `mise.lock` is kept with a warning.
 - `pypi:` with pipx: pipx refuses directories that group or others can write to (Ubuntu's default umask `002` creates them), parents included. Since 2026.12.8 mise fixes the tool's own install directory and, on failure, lists the offending shared parents; fix those yourself (`chmod g-w,o-w <mise data dir> <mise data dir>/installs`).
-- Credentials for private hosts come from netrc; since 2026.12.3 a `machine` entry may name a port, and `conda:` repodata/channel requests use netrc too.
+- Credentials for private hosts come from netrc; since 2026.12.3 a `machine` entry may name a port, and `conda:` repodata/channel requests use netrc too. To take a login from a command or a Git credential helper instead of a file, use `http.credentials` (2026.12.14, global config only; tried before netrc, sent only to that host, after `url_replacements`):
+
+  ```toml
+  [settings.http.credentials."artifacts.example.com"]
+  command = "my-token-helper"   # prints a token, sent as Bearer; scheme = "basic" for `user:password` (or set `username`)
+
+  [settings.http.credentials."nexus.example.com"]
+  git_credentials = true        # `git credential fill`, sent as Basic
+  ```
+
+  A Basic entry for a `pypi:` index host is also passed to uv for installs and `mise lock`; uv cannot take a Bearer one.
+- `gitlab:`/`forgejo:` downloads are saved under the file name in the asset's URL, not the release link's display name (2026.12.11). An archive whose URL name has no archive extension needs `format`; a raw binary takes that name minus platform suffixes, so set `bin` or `rename_exe` for another command name.
 - `http:` tools can report release dates for `minimum_release_age` (2026.10.15): `version_date_expr` (expr-lang over `body`/`versions`, returning `[version, date]` pairs or a map), with optional `version_date_url` and paging via `version_date_next_expr`. Undated versions are never held back. Credentials in a URL's userinfo are stripped from `mise.lock`, and a credential query parameter (`?token=`, `?sig=`, …) makes locking fail — use `headers` or netrc.
 - `pypi:` private indexes behind a keyring (2026.10.16): set `[settings.pypi] keyring_provider = "subprocess"` and a `registry_url` with a username but no password; mise runs `keyring get` for version listing and `mise lock`, as uv does.
 - `pypi:` `registry_index` (2026.10.24) controls dependency locking against a tool's `registry_url`: `"default"` makes the registry replace PyPI (full mirrors, air-gapped), `"priority"` searches it first and PyPI second — for a registry hosting only its own packages (Gitea, Forgejo, pypiserver). A package the registry hosts is never taken from PyPI. Locking only; not recorded in the lockfile.
@@ -204,7 +255,7 @@ How it is applied per package manager:
 - `aube` (default) and `aube_cli`: written to the install's `aube.allowBuilds`. `allow_builds = true` allows every dependency build script.
 - `pnpm`: one `--allow-build=<pkg>` flag per package (pnpm v10.4.0+). `allow_builds = true` passes `--dangerously-allow-all-builds`.
 - `npm` 11.16.0+: passed as `--allow-scripts=<pkg>`; `allow_builds = true` passes `--dangerously-allow-all-scripts`. Older npm keeps `--ignore-scripts=true`.
-- `bun`: `allow_builds` has no effect. mise never adds `--trust`; pass `bun_args = "--trust"` only when broad Bun trust is intended.
+- `bun` (since 2026.12.11; before, `allow_builds` had no effect): written to the install's `trustedDependencies`. Without `allow_builds` mise writes an empty list, so Bun's default trusted packages (`argon2`, `node-pty`, …) no longer run their scripts either; name them. `allow_builds = true` runs `bun pm trust --all` after the install.
 
 `aube_args` is **ignored** under the default embedded installer and only forwarded in `aube_cli` mode. `pnpm_args`, `bun_args`, and `npm_args` are raw extra args for their own package manager. Use `npm_args = "--ignore-scripts=false"` only when every package in the install graph may run lifecycle scripts.
 
@@ -310,7 +361,7 @@ mise prune --dry-run         # prints the exact paths that would be removed
 mise install --include-task-tools
 ```
 
-`mise upgrade --global [tool]` (2026.10.7) upgrades only the global config's requests, even inside a project that pins its own version, and never touches project config or lockfiles; `mise outdated --global [tool] --json` reports what it would install (`{}` = up to date). Self-updating tools (coding agents, editors) should update through these two commands instead of their own updater, which would overwrite `installs/<tool>/<version>/` or install an unmanaged copy.
+`mise upgrade --global [tool]` (2026.10.7; `-g` since 2026.12.14, also on `outdated` and `run`) upgrades only the global config's requests, even inside a project that pins its own version, and never touches project config or lockfiles; `mise outdated --global [tool] --json` reports what it would install (`{}` = up to date). Self-updating tools (coding agents, editors) should update through these two commands instead of their own updater, which would overwrite `installs/<tool>/<version>/` or install an unmanaged copy.
 
 `mise upgrade --bump` keeps the config's precision (`"20"` → `"22"`). Since 2026.10.18 `--bump --pin` (or the `pin` setting, `MISE_PIN=1`) writes the resolved version instead, replacing `latest` or `"20"` with e.g. `"24.14.0"`.
 
@@ -320,7 +371,36 @@ A per-tool `bump = false` (2026.11.12; not in `.tool-versions`) keeps a tool out
 
 `mise sbom [--no-global] [--monorepo]` (2026.12.9) prints a CycloneDX 1.6 JSON bill of materials of the same tools `mise audit` reads, one component per tool version, with a package URL where `mise audit` can look the tool up. Download URLs, checksums, and provenance come from `mise.lock` for every locked platform, so run `mise lock` first (an unlocked tool is listed with no artifacts and `mise:locked` = `false`): `mise lock && mise sbom --no-global > mise.cdx.json`. It does not list what is inside a tool (npm or Python dependencies) or licenses, and exits 1, still printing the document, when a version does not resolve.
 
-`mise upgrade --pr` (2026.12.9, experimental) upgrades the project's tools (never global ones) and opens one GitHub pull request for the result — a way to keep `mise.toml` and `mise.lock` current without Renovate or Dependabot. It commits the changed config files and lockfiles to the `mise/upgrade` branch (`--pr-branch`), force-pushes it to `origin`, and opens or rewrites a pull request against the current branch (`--pr-base`; `--pr-title` sets the title) listing old and new versions, release notes, and advisories fixed. The checkout is left as it was. `--pr-verify <task>` runs a task first (as with `mise run --force`) and opens nothing if it fails or changes config or lockfiles. It needs a clean working tree and a GitHub token; without `--bump` only `mise.lock` moves. Because it pushes and opens a pull request, run it only when the user asked for that. `mise generate github-action --upgrade-pr [--task test] --write` writes a weekly `.github/workflows/mise-upgrade.yml` that runs `mise upgrade --bump --pr`; the repository must allow GitHub Actions to create pull requests, and CI does not start on a pull request made with the workflow's own `GITHUB_TOKEN` (use a GitHub App or fine-grained token for that).
+`mise upgrade --pr` (2026.12.9, experimental) upgrades the project's tools (never global ones) and opens one GitHub pull request for the result — a way to keep `mise.toml` and `mise.lock` current without Renovate or Dependabot. It commits the changed config files and lockfiles to the `mise/upgrade` branch (`--pr-branch`), force-pushes it to `origin`, and opens or rewrites a pull request against the current branch (`--pr-base`; `--pr-title` sets the title) listing old and new versions, release notes, and advisories fixed. The checkout is left as it was. `--pr-verify <task>` runs a task first (as with `mise run --force`) and opens nothing if it fails or changes config or lockfiles. It needs a clean working tree and a GitHub token; without `--bump` only `mise.lock` moves. Because it pushes and opens a pull request, run it only when the user asked for that. `mise generate github-action --upgrade-pr [--task test] --write` writes a weekly `.github/workflows/mise-upgrade.yml` that runs `mise upgrade --bump --pr`; the repository must allow GitHub Actions to create pull requests, and CI does not start on a pull request made with the workflow's own `GITHUB_TOKEN`: store a fine-grained token as a secret and pass `--token-secret UPGRADE_TOKEN` (2026.12.13).
+
+Since 2026.12.13:
+
+- A run with nothing to update closes its stale pull request. A branch whose tip is not mise's own commit is left alone until someone deletes it or ticks the rebase box in the pull request's description, which **replaces** those commits (the generated workflow then runs `mise upgrade --pr --pr-rebase <number>`). Regenerate workflows written before 2026.12.13 to get the box.
+- `--deps` (2026.12.11; on `mise upgrade` and the generator) also updates project dependencies in the same pull request; see `mise deps upgrade` in [advanced.md](advanced.md). `--bump` still applies only to tools and `[skills]`.
+- `[upgrade_prs]` in a project's `mise.toml` splits the result into one pull request per group, on `mise/upgrade-<group>`:
+
+```toml
+[upgrade_prs]
+minimum_release_age = "7d"          # a group may override it; a tool's own option still wins
+
+[upgrade_prs.groups.tools]
+tools = ["*"]                       # within each requested version
+automerge = true                    # 2026.12.15: turn on GitHub auto-merge
+
+[upgrade_prs.groups.node-major]
+tools = ["node"]
+bump = true                         # raise the requirement itself
+
+[upgrade_prs.groups.cargo]
+cargo = ["*"]                       # a provider key: cargo, npm, go, bundler, uv, docker, github-actions, or a custom one
+bump = true
+breaking = "separate"               # each breaking update gets its own pull request
+```
+
+- First matching group wins (a tool can be in one group with `bump`/`pin` and one without). Other group keys: `exclude_tools`, `pin`, `dir`, `age_exclude`, `exclude_paths`, `verify` (a task that must pass), and since 2026.12.14 `exclude_packages` and `source_urls` (cargo crates by repository). Go, and custom providers that use `run`, cannot apply a release age: give their group `minimum_release_age = "0s"`. Cargo needs 1.97+ for one.
+- With groups, `mise upgrade --pr` refuses `--bump`, `--deps`, and tool names. Preview with `mise upgrade --pr --dry-run [--json]`, run some with `--group 'cargo*'`, and regenerate the workflow (`--daily-group <glob>` runs some groups every day; use `verify` instead of `--task`).
+- `automerge` merges at once when branch protection requires no checks, so make the CI checks required before turning it on.
+- CI jobs that push follow-up commits can mark them as fixups so mise keeps updating the branch (2026.12.15): end the message with `Mise-Upgrade-Fixup: <branch>`, or list the author's email in `[upgrade_prs] fixup_authors`.
 
 Since 2026.12.9 a registry tool marked deprecated shows its notice in `mise doctor` and `mise outdated` for a tool the config requests (not only at install), and as `Deprecated:` in `mise tool <tool>`.
 
@@ -400,7 +480,10 @@ mise skills add "git::ssh://git@git.example.com/my-org/my-repo.git//skills/revie
 mise install          # fetches declared skills; an unfetchable one fails the command after the rest install
 mise skills ls
 mise skills sync      # link into skills.dirs (or skills.dir); --global for ~, --prune to drop stale links
+mise skills sync --agents-md   # 2026.12.11: also add a line to the project's AGENTS.md telling agents to run `mise status`
 mise skills upgrade [name] [--dry-run]   # re-resolve ref/version; a full commit SHA never moves
+mise skills upgrade --bump [name]        # 2026.12.12: move `version` to the newest release line ("2.12" -> "2.17"); `mise upgrade --bump` does too
+mise skills remove pdf   # 2026.12.11 (alias rm; -g, --path, --env); links go with the next `mise skills sync --prune`
 mise outdated         # lists skills as skill:<name>; plain `mise upgrade` moves them too
 ```
 

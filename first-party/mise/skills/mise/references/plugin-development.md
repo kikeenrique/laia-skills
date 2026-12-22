@@ -103,6 +103,10 @@ mise flattens the TOML section into dotted keys (lists stay one value); numbers 
 
 Package and settings plugins can also be shipped for every user in a system plugins directory such as `/usr/share/mise/plugins` (found by directory name; files must not be group/world-writable), so a distro package can provide one without `[bootstrap.plugins]`.
 
+## Dependency Upgrade Hooks
+
+A vfox plugin can serve `mise deps upgrade` (2026.12.11) for a project that sets `[deps.<name>.upgrade] files = [...]` and `plugin = "<plugin>"` (mise never installs the plugin for it). `hooks/deps_upgrade_plan.lua` defines `PLUGIN:DepsUpgradePlan(ctx)`, returning an array of changes (`path`, `name`, `from`, `to`, optional `breaking`, and `published_at`, required when there is a cutoff) from `ctx.files`, `ctx.packages`, `ctx.bump`, and `ctx.cutoff`. `hooks/deps_upgrade_apply.lua` defines `PLUGIN:DepsUpgradeApply(ctx)`, which writes only `ctx.changes`, refreshes the lockfile, and returns `true`. Each runs on a fresh copy of the listed files.
+
 ## Environment Plugins
 
 Environment plugins are activated from `[env]`:

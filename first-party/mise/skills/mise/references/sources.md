@@ -22,6 +22,9 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Tool Stubs: https://mise.jdx.dev/dev-tools/tool-stubs.html
 - Daemons: https://mise.jdx.dev/daemons.html
 - Dependency Providers: https://mise.jdx.dev/dev-tools/deps.html
+- Update Pull Requests (`[upgrade_prs]`): https://mise.jdx.dev/dev-tools/upgrade-prs.html
+- `mise nix`: https://mise.jdx.dev/cli/nix.html
+- `mise packages`: https://mise.jdx.dev/cli/packages.html
 - Registry: https://mise.jdx.dev/registry.html
 - Environments: https://mise.jdx.dev/environments/
 - Hooks: https://mise.jdx.dev/hooks.html
@@ -43,6 +46,7 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Bootstrap Shell Activation: https://mise.jdx.dev/bootstrap/shell.html
 - Bootstrap macOS Defaults: https://mise.jdx.dev/bootstrap/macos-defaults.html
 - Bootstrap LaunchAgents and LaunchDaemons: https://mise.jdx.dev/bootstrap/launchd.html
+- Bootstrap Hostname And Timezone: https://mise.jdx.dev/bootstrap/host.html
 - Bootstrap Git configuration: https://mise.jdx.dev/bootstrap/git-config.html
 - Bootstrap systemd: https://mise.jdx.dev/bootstrap/systemd.html
 - Bootstrap Services: https://mise.jdx.dev/bootstrap/services.html

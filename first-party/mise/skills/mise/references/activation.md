@@ -27,6 +27,8 @@ eval "$(mise activate zsh --shims)" # e.g. ~/.zprofile
 eval "$(mise activate zsh)"         # e.g. ~/.zshrc
 ```
 
+In PowerShell, put `(&mise activate pwsh) | Out-String | Invoke-Expression` in `$PROFILE.CurrentUserAllHosts`, which the console and VS Code both load (remove it from `$PROFILE` if an earlier setup added it there). Define any custom `prompt` function before that line, or it replaces mise's wrapper. PowerShell 5.1 and 7 have separate profile directories.
+
 PATH activation removes the shim farms only when the effective toolset has no `lazy = true` declaration and `not_found_auto_install` is off. With either enabled, activation keeps the shim dirs *behind* real tool paths so lazy bootstrap commands stay reachable without dispatch overhead.
 
 To keep shims out of full activation regardless, `mise settings set activate_shims false` and restart the shell. Command wrappers use their own `command-wrappers/bin` directory and stay active; explicit `mise activate --shims` still works.
