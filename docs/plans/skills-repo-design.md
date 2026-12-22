@@ -6,8 +6,7 @@ Status: **phases 0–4 done**: the tool is implemented and tested (macOS and Lin
 skills declared in `skills.json` and supports local third-party patches (5.8).
 `browse` and `find` replace Commander for looking at and discovering skills (5.9), reworked on
 2026-10-07 after the owner's first interactive run. The skills' prompt text was audited and fixed on
-2026-10-08 ([prompt-audit.md](prompt-audit.md)). As of 2026-12-20, the manifest declares 86 skills
-(85 enabled), with 25 third-party sources and four first-party upstream pins. See the [roadmap](roadmap.md).
+2026-10-08 ([prompt-audit.md](prompt-audit.md)). See the [roadmap](roadmap.md).
 
 This repo becomes the single place where every agent skill — the ones authored here and the third-party
 ones consumed — is pinned, reviewed, and installed. A small Swift CLI, `laiaskills`, does the mechanics.
@@ -69,14 +68,22 @@ laia-skills/
 │   └── <skill>/NNNN-<slug>.patch      applied to the installed copy, in file-name order
 ├── tools/
 │   ├── laiaskills/                    Swift package (Noora UI)
-│   ├── scripts/validate_skills.rb     moved from scripts/
+│   ├── scripts/
+│   │   ├── validate_skills.rb         moved from scripts/
+│   │   └── snapshot_xcode_skills.sh   commits an Xcode build's skills to the private mirror
 │   └── config/
 │       ├── agents.json                hub + mirror agent dirs (tool behaviour)
+│       ├── global-agents.md           global instructions for every agent, installed by `sync`
+│       ├── instructions/<agent>.md    optional additions for one agent
 │       ├── recheck.json               AI agent command used to re-check first-party skills
 │       ├── prompts/recheck.md         prompt template for that re-check
+│       ├── skill-probes.json          test cases for `verify-skills`
+│       ├── skill-fixtures/            sample files those cases give the agent
 │       └── schemas/                   JSON Schemas for the config files
 ├── docs/
-│   └── plans/                         committed plans and design docs (this file)
+│   ├── how-it-works.md                the short version of this design, for people
+│   ├── cli/                           command reference and guides
+│   └── plans/                         committed plans and design docs (this file), roadmap.md
 ├── skills.json                       manifest: which skills come from which source
 ├── .gitmodules
 ├── AGENTS.md
@@ -133,7 +140,7 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
 - **The commit is the pin, versions when available.** The submodule commit recorded in this repo is the
   installed version; there is no version field. When the upstream publishes release tags (semver), the
   pin is the commit of a tag and `list`/`show` display that tag; `check` reports newer tags and
-  `upgrade` moves to the newest one. Without tags, `check` compares against the tracked branch head.
+  `upgrade` moves to the newest one. When the pin is not on a release tag, both use the tracked branch head.
   First-party `upstream/` pins follow the same rule (already the `AGENTS.md` policy).
 - `first-party` resolves to `first-party/*/skills/<name>`. A source may also be an existing first-party
   `upstream/` pin, so no duplicate submodule (manzanero ships its skill inside `kikeenrique/manzanero`,
@@ -153,8 +160,9 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
   even the hub (decision 21). `sync` uninstalls laiaskills' copy; `install` refuses it.
 - **`claudePlugins`** (optional, top level) lists the Claude Code plugins expected to be installed, as
   `<plugin>@<marketplace>` (today `swift-lsp@claude-plugins-official`). `doctor` reports declared ones
-  that are missing and installed ones that aren't declared; `check` reports newer versions in their
-  marketplaces. Installing stays with `/plugin`. Leaving the key out turns tracking off.
+  that are missing and installed ones that aren't declared; leaving the key out turns those reports off.
+  `check` reports newer marketplace versions of every installed plugin, declared or not. Installing
+  stays with `/plugin`.
 
 ### 5.2 `tools/config/agents.json` (tool behaviour)
 
@@ -166,12 +174,13 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
     "description": "Only real install target; read natively by Codex, Gemini CLI, Copilot, OpenCode, Amp"
   },
   "mirrors": {
-    "claude": { "path": "~/.claude/skills", "description": "Entries link to the hub" }
+    "claude": { "path": "~/.claude/skills", "description": "Entries are symlinks to the hub copies" }
   }
 }
 ```
 
-Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
+Mistral Vibe gets the global instructions (5.4) but has no skills mirror; `~/.vibe/skills` would be one
+more `mirrors` entry when needed.
 
 - **Only `~/.agents/skills` is supported as a target.** Agents that read it natively need nothing else.
 - An agent with its own directory is a **mirror**: each entry is a relative symlink to the hub entry
@@ -182,8 +191,9 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
 ### 5.3 Discovery
 
 - Scan the source tree for `SKILL.md`, parse frontmatter `name`.
-- Skip `.git/`, `node_modules/`, `upstream/` (inside first-party), and `evals/`/`tests/` fixtures.
-- 0 matches → error "skill moved or removed", listing nearby names. >1 match → error listing candidate
+- Skip `.git/`, `node_modules/`, `.build/`, and `evals/`/`tests/` fixtures. First-party skills are looked
+  up only at `first-party/*/skills/<name>/`, so their `upstream/` pins are never searched.
+- 0 matches → error "no skill named … (moved or removed upstream?)". >1 match → error listing candidate
   paths; the user sets `path`.
 - Re-run on every `check`/`upgrade`, so a skill that moves inside its repo is found again
   (precedent: `update-swiftui-apis` moved to `.agents/skills/`).
@@ -216,7 +226,8 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
 - **Install state** lives in `~/.agents/.laiaskills.json` (machine-local, never in the repo, next to
   the `npx skills` lock). Per canonical skill key: source submodule, skill path, commit, tag (if any),
   the git tree id of the skill folder at that commit, a per-file blob-hash manifest, the install time,
-  the physical installed name and the rendered alias mapping when applicable.
+  and, when applicable, the blob ids of the applied patches, a working-tree flag, the physical installed
+  name and the rendered alias mapping.
 - **Status per skill**, computed by `check`/`list`:
 
   | State | Meaning | Fix |
@@ -227,16 +238,23 @@ Mistral Vibe (`~/.vibe/skills`) would be one more `mirrors` entry when needed.
   | **modified** | copy's files differ from its recorded manifest (edited in place) | `sync --force` |
   | installed by another tool | a folder in the hub that laiaskills didn't install | `sync` replaces it (backed up) |
   | working tree | installed with `install --working-tree` from uncommitted edits | `sync` |
+  | not installed | in `skills.json`, but no copy in the hub | `sync` |
+  | disabled | `"disabled": true`, and no copy recorded by laiaskills | — |
+  | error | the skill or its pin can't be resolved, or its folder is recorded for another skill | as the message says |
 
   Comparisons use git **tree ids** of the skill folder, not commits, so unrelated commits never mark a
   skill "not synced". File hashes are git blob ids (`git hash-object`), so edits are detected offline.
 - Global scope only. No workspace/project-level installs.
 - **Ownership**: uninstall removes recorded hub copies (with backups) and mirror links to those copies.
   Foreign entries at managed destinations may be replaced: `sync` and `install` ask before replacing
-  foreign hub copies or colliding alias migration targets, and `add` before replacing foreign or edited
-  copies. Existing folders are backed up. Repairing mirror links can also replace a colliding folder or
+  foreign hub copies or colliding alias migration targets; `install`, `add` and `browse` also ask before
+  replacing edited copies. Existing folders are backed up. Repairing mirror links can also replace a colliding folder or
   symlink without asking; both are backed up. A folder recorded for another managed skill must be removed or
   migrated first. Unrelated foreign entries are left alone.
+- **Global instructions**: a full `sync`, or `sync --instructions-only`, also installs each agent's global
+  instruction file, built from `tools/config/global-agents.md` plus `tools/config/instructions/<agent>.md`.
+  Local edits are a conflict, replaced only with `--adopt-instructions`. See
+  [agent instructions](../cli/agent-instructions.md).
 
 ### 5.5 Commands
 
@@ -264,9 +282,9 @@ non-interactively; the tool keeps control of git, validation, and committing.
    - Only files under `first-party/<plugin>/skills/` may change; anything else is reverted and reported.
    - `tools/scripts/validate_skills.rb` must pass. If it fails, the run stops: the pin stays staged,
      the agent's edits stay in the working tree (unstaged) for inspection, and nothing is committed.
-   - If the agent changed nothing, the commit body records "re-checked against `<tag>`, no changes
-     needed".
-4. **Summarize and stage**: changed files and a diff summary.
+   - If the agent changed nothing, the commit body records that the skill was re-checked against the tag
+     and needed no changes.
+4. **Summarize and stage**: the skill's changes are staged and the number of changed files is printed.
 5. **`commit`** (separately, or `--commit`) bumps the plugin `version` and writes the commit.
 
 ```json
@@ -315,7 +333,7 @@ non-interactively; the tool keeps control of git, validation, and committing.
 - Run via a mise task in this repo (`mise run laiaskills check`), no install or notarization needed.
 - Commands are synchronous except `find`, `browse`, and the root command, which are
   `AsyncParsableCommand` because Noora's spinner (`progressStep`) is async.
-- Tests (100, offline: 78 library, 22 end to end): `LaiaSkillsKitTests` covers the library with real git repos and submodules;
+- Tests (all offline): `LaiaSkillsKitTests` covers the library with real git repos and submodules;
   `LaiaSkillsCLITests` runs the built binary end to end with a fake `HOME`, a shell script standing in
   for the AI agent. Shared fixtures live in `LaiaSkillsTestSupport`, under the repo's
   `tmp/laiaskills-tests/`, and give every git process an identity so commits work on CI.
@@ -348,8 +366,8 @@ Submodules stay untouched; the fix is a patch applied to the installed copy.
   sources); `doctor` flags patches that don't apply to the pin, patches the pin already contains,
   patches for first-party skills, and patches for skills not in `skills.json`.
 - Sending a fix upstream stays manual; the patch file can be attached to an upstream issue or PR as is.
-- In use (2026-10-09): 17 patches on 15 skills. Two come from security reviews (`apple-hig-designer`,
-  `formatting-build-output`); the other 15 come from the prompt audit ([prompt-audit.md](prompt-audit.md)):
+- The first patches came from security reviews (`apple-hig-designer`, `formatting-build-output`) and
+  from the prompt audit ([prompt-audit.md](prompt-audit.md)):
   stale paths, hand-offs to skills that aren't installed, deprecated SwiftUI examples, and commands
   that broke the global agent rules. Patches are a stopgap: an upstream fix makes them unnecessary.
   The first one gone: `swiftui-pro` 2.0.0 refreshed the line its patch removed, so the patch was
@@ -367,8 +385,8 @@ through the existing `add` flow (staged, recorded in `pending.json`, committed w
 
 **`laiaskills browse [source]`**
 
-- No argument: the sources table (as in `sources`), then a picker to open one. Without a terminal it
-  prints the table only.
+- No argument: a picker of the sources. Without a terminal it prints the sources table (as in `sources`)
+  and a hint instead.
 - `source` is a submodule path, `owner/repo`, or a git URL. `owner/repo` matches an existing submodule
   ignoring case. Anything else is opened as a **preview** (below), without adding a submodule.
 - One row per skill in the source, sorted by name: name, status, and description (from the `SKILL.md`
@@ -381,7 +399,7 @@ through the existing `add` flow (staged, recorded in `pending.json`, committed w
   |---|---|
   | `installed` | In `skills.json` from this source and installed (with `not synced` / `modified` as in `list`) |
   | `in skills.json` | Listed but not installed (run `sync`) |
-  | `name taken` | A managed skill with the same name comes from another source; adding would conflict |
+  | `name taken` | A managed skill with the same name comes from another source, or another skill's `installAs` uses it; adding would conflict |
   | `other tool` | The hub or a mirror has an unmanaged entry with this name (as in `list --all`) |
   | `—` | Available (`--json` and the plain table; the picker leaves it blank) |
 
@@ -394,15 +412,15 @@ through the existing `add` flow (staged, recorded in `pending.json`, committed w
   3. *What next with <skill>?*: *Read SKILL.md* (opens it in `$PAGER`, else `less`, then back to this
      menu), *Mark to add* or *Unmark* (stays on this menu), *Other skills in <source>* (back to step 1),
      or *Done*.
-  4. On *Done* with skills marked, confirm "Add X, Y from owner/repo?" and run the add flow
-     (`addChosen`, shared with `add`; `--shallow` passes through). Quitting from the skill list also
+  4. On *Done* with skills marked, confirm "Add X, Y from owner/repo?" (naming any foreign or
+     edited copies it replaces) and run the add flow (`addChosen`, shared with `add`; `--shallow` passes through). Quitting from the skill list also
      counts as *Done*. Skills that are `installed`, `in skills.json`, or `name taken` cannot be marked,
      and nothing can be added from a first-party `upstream/` pin. Marked skills show a ✓ in the list.
 - The pager is started with `posix_spawn`, not Foundation's `Process`: `Process` puts the child in its
   own process group, and a pager outside the terminal's foreground group is stopped by the system on
   its first keyboard read. Ctrl-C is ignored by `laiaskills` while the pager runs.
 - **Non-interactive:** the table and a hint, or `--json`. `--skill <name>` (or `owner/repo@skill`)
-  prints that skill's `SKILL.md` and files instead. Adding stays explicit: `laiaskills add`.
+  prints that skill's `SKILL.md`, file count and scripts instead (`--json` lists every file). Adding stays explicit: `laiaskills add`.
 
 **Preview clones** (sources not added yet)
 
@@ -430,7 +448,8 @@ no-GitHub-API rule (5.7) and Codeberg. So `browse` makes a throwaway clone that 
 - **Letter case:** `owner/repo` is stored as the host spells it today (AGENTS.md rule). For GitHub,
   `browse` reads the canonical name from the repository page's `og:url` meta tag (one `curl`, the
   same way `check` detects renames). If that fails it falls back to the name as typed. The preview
-  folder and any later `add` use the canonical name.
+  folder and anything added from the preview use the canonical name; the `add` command uses the name as
+  typed.
 
 **`laiaskills find <query>`**
 
@@ -442,7 +461,7 @@ no-GitHub-API rule (5.7) and Codeberg. So `browse` makes a throwaway clone that 
   related skills. Only `source` and `skillId` are required when decoding; everything else is optional.
 - Table, in API (relevance) order: skill (`skillId`), source (`owner/repo`), installs, and status:
   `managed` when the skill is in `skills.json` from that repo, `name taken` when the name comes from
-  another source, `source added` when only its repo is a submodule, `unsupported` for results whose
+  another source or is another skill's `installAs`, `source added` when only its repo is a submodule, `unsupported` for results whose
   source is a website, not a git repo (skills.sh also lists `.well-known` endpoints, e.g. `uizze.sh`), `—`
   otherwise. `--limit` (default 20), `--json`.
 - Interactive:
@@ -499,7 +518,7 @@ no-GitHub-API rule (5.7) and Codeberg. So `browse` makes a throwaway clone that 
 
 `Adder.skills(under:)` takes a folder, so previews and submodules share discovery.
 
-**Tests:** 16 for this phase, all offline (99 in total: 77 library, 22 end to end). Status rows (name taken,
+**Tests:** all offline. Status rows (name taken,
 available, other tool, listed, installed, duplicate copies, a folded description). Preview clones from
 a local origin: newest tag vs branch head, only `SKILL.md` checked out, `ls-tree` file list with the
 executable bit, deletion after the run, and leftover cleanup by age. `og:url` parsing and frontmatter
@@ -529,7 +548,7 @@ new search), and used by the owner on 2026-10-07.
 | AI agent CLI flags or behaviour change (re-check) | Medium | Command in `recheck.json`; result guarded by allowed paths + validator |
 | skills.sh search API changes or disappears (`find`) | Medium | Undocumented endpoint, isolated in `find`; lenient decoding; `browse owner/repo` keeps working (5.9) |
 
-Size after phase 4 and the 2026-10-07 rework: about 4,600 lines of Swift (including doc comments) plus 1,700 lines of tests, well over the original "under 1k" estimate, mostly from the write commands, guards,
+Size: well over the original "under 1k" lines estimate, mostly from the write commands, guards,
 and cross-platform handling. Expected upkeep is still a few hours per month, plus the routine upgrade
 of third-party sources.
 

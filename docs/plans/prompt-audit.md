@@ -1,9 +1,30 @@
 # Prompt audit of the Claude Code configuration
 
-Status: **third audit done 2026-12-17**; the earlier ones were 2026-10-08 and 2026-11-10. Each looked for
-instructions that no longer fit the model, the repo, or each other, using the `/claude-api prompt-audit`
-method. Every high- and medium-confidence finding is fixed and no decision is open. The rest are
-flags for the next audit. Re-run the audit at the next model release or after a large skill upgrade.
+Status: **third audit done 2026-12-17**, and the four documentation skills added since were audited on
+2026-12-23; the earlier ones were 2026-10-08 and 2026-11-10. Each looked for instructions that no longer
+fit the model, the repo, or each other, using the `/claude-api prompt-audit` method (the 2026-12-23 one
+used the same criteria without the guide). Every high- and medium-confidence finding up to the third
+audit is fixed. The three findings of 2026-12-23 wait for the human owner's decision. Re-run the audit
+at the next model release or after a large skill upgrade.
+
+## Documentation skills (2026-12-23)
+
+**Coverage:** the four `SKILL.md` files, the `swift-docc` reference and evals, and the options of the
+`docs-sync-audit` scanner. The `swift-docc` flags and subcommands were compared with `docc --help` from
+Swift 6.4.4, and the scanner was run once on this repo. No skill was run in a session for this audit.
+
+**Open** (3 medium):
+
+| # | What | Proposed patch |
+|---|---|---|
+| D1 | `documentation` and `documentation-writer` both claim the page for a new command or option: the first by its description since 2026-12-22, the second as "how-to guides, CLI and configuration reference pages". `documentation` says that a feature gets its own guide, but not how to write one, and never names the other skill | `documentation`: it decides where a change belongs and keeps the README short; the guide or reference page itself follows `documentation-writer` |
+| D2 | `documentation` never says to check commands, options and defaults against the code, and its section lists (rate limits, SDK examples, escalation path) read as required, which invites invented content | `documentation`: check them against the code, say what could not be checked, and leave out sections that don't apply |
+| D3 | When asked to fix what it found, `docs-sync-audit` writes the docs itself and says to preserve their structure. That is how the README grew in the 2026-12-22 test. Its description sends writing elsewhere; its last section does not | `docs-sync-audit`: correct wrong statements itself; new material follows `documentation` |
+
+**Flags (no edit):** the "What To Look For" list in `docs-sync-audit` mostly repeats its workflow; its
+scanner reports many false positives on repos that document other tools (137 findings here, and the first
+five shown were examples or links to other tools), which its own text warns about; the `swift-docc` evals
+still expect help with GitHub Pages, which the local patch took out.
 
 ## Third audit (2026-12-17)
 

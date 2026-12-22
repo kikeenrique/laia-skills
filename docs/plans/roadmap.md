@@ -15,6 +15,8 @@ In priority order.
 | 4 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
 | 5 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-16: mise v2026.12.10, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 | 6 | Try the `add` and `browse` menus in a terminal | human owner | Both changed on 2026-12-22 (the replace question, undoing a failed add). They have no automated test. |
+| 7 | Patch the documentation skills | tool + owner | Three medium findings of 2026-12-23 (D1 to D3 in [prompt-audit.md](prompt-audit.md)) wait for the owner's decision. |
+| 8 | `add` with other letter case | tool | `Adder.withSource` compares source paths exactly, so `add ACME/tools` does not find a source added as `acme/tools`. `browse` and `import` ignore case. Found by reading the code, not reproduced. |
 
 ## Done
 
@@ -92,6 +94,7 @@ In priority order.
 | 2026-12-22 | **Documentation skills selected by Claude Code.** `verify-skills --agent claude` verified all eight documentation cases, one trial each: four expected loads, no unexpected ones. |
 | 2026-12-22 | **Why the README kept growing.** Claude (Opus 5.6) got the 892-word README of `1d616cc` and was asked to update the project's documentation for `verify-skills`. It loaded `docs-sync-audit`, not `documentation`, and the README reached 1,362 and 1,329 words (1,309 and 1,250 without skills). With both descriptions patched it loaded `documentation`, wrote a separate guide of 555 and 519 words, and the README ended at 917 and 914. One kind of request, two sessions per variant. The new `project-readme` case and both `docs-sync-audit` cases verified. |
 | 2026-12-22 | **`remove` and a failed `add` clean up.** `remove` deletes the source's git folder, so it can be added again, and stops first if the source has uncommitted or unpushed work. `add`, `browse` and `import --apply` take out a source they added when nothing is written to `skills.json`. `add` reuses a folder left by an older `remove`. |
+| 2026-12-23 | **Detailed design corrected.** The folder tree, skill lookup, status table, ownership and `browse` sections match the code again, global instructions are described, and counts that kept changing are gone. |
 
 ## Skill discovery check (2026-12-20)
 
