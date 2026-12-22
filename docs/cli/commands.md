@@ -9,7 +9,7 @@ mise run laiaskills sync --help
 
 Every subcommand accepts `--repo <path>` to select a repository (defaults to the nearest
 folder containing `skills.json`) and `--json` for machine-readable output. Skill arguments
-use the canonical keys from `skills.json`. See [Local skill names](../../README.md#local-skill-names)
+use the canonical keys from `skills.json`. See [Give a skill a different name](local-names.md)
 for the relationship between keys and installed folder names.
 
 Commands with confirmation prompts use a terminal. Where supported, `--yes` confirms
@@ -33,7 +33,8 @@ without prompting. See the [first-sync tutorial](first-sync.md) for a guided exa
 | `find [query]` | Searches skills.sh in catalog relevance order, then browses a result in a terminal. With no query, prompts interactively. Scripts and JSON output need a query. `--limit <count>` defaults to 20; `--shallow` applies when adding. This is the only command that calls an online catalog. |
 | `add <source>` | Pins a third-party submodule to the newest release when available, adds manifest entries and installs the chosen skills. Accepts `owner/repo`, `owner/repo@skill`, or a Git URL (`https://`, `git@host:`, `file://`); the owner and repository are the final two path segments. Use repeatable `--skill <name>` to select skills, or the interactive picker. The shortest path wins when a skill has multiple copies; `--path <folder>` selects another path and requires exactly one skill. `--shallow` downloads only the pinned snapshot; `--no-install` skips installation. Changes are staged. |
 
-See [Interactive commands](../../README.md#interactive-commands) for navigation.
+In a terminal, `browse` and `find` show lists: the arrow keys move, `/` filters, Enter picks and
+Ctrl-C quits. A skill's full `SKILL.md` opens in your pager (`$PAGER`, or `less`).
 
 ## Install and migrate
 
@@ -44,8 +45,15 @@ See [Interactive commands](../../README.md#interactive-commands) for navigation.
 | `remove <skill>` | Removes the manifest entry, backs up the installed managed copy, removes mirrors and deletes its patches. Drops the third-party submodule when no skill uses it, unless `--keep-source` is given. Asks for confirmation (`--yes` confirms). Changes are staged. |
 | `import` | Plans migration from `~/.agents/.skill-lock.json`. GitHub entries map directly; local-path entries use the source clone's origin URL. `--apply` adds sources and skills (staged, with installation deferred to sync), and repeatable `--shallow <owner/repo>` selects large sources. After sync, run separately with `--prune` to remove lock entries for migrated or no-longer-installed skills, keeping entries for skills other tools still install. Pruning asks first (`--yes` confirms) and backs up the lock file. |
 
-See [Global agent instructions](../../README.md#global-agent-instructions) for target paths
+See [Share your rules with every agent](agent-instructions.md) for target paths
 and conflict handling.
+
+Two optional settings in `skills.json` affect these commands:
+
+- `"skipMirrors": ["claude"]` on a skill keeps it out of Claude Code's folder, for a skill Claude
+  Code already gets another way.
+- `"claudePlugins"`, at the top level, lists the Claude Code plugins that should be installed.
+  `doctor` then reports missing and unexpected ones.
 
 ## Update and commit
 
@@ -56,7 +64,8 @@ and conflict handling.
 | `commit` | Commits pending operations locally with generated Conventional Commit messages. Additions and removals share a group, third-party bumps another, each re-pinned first-party plugin its own `docs(<plugin>): refresh guidance for <upstream> <tag>` commit, and each patch its own `fix(<skill>)` commit. First-party bumps update `plugin.json` and `marketplace.json`. `--bump patch\|minor\|major` selects the version increment (prompts interactively, defaults to patch with `--yes`). Review and confirm the generated messages (`--yes` confirms). Never pushes. |
 
 Only the paths involved in pending operations are committed, including their current
-working-tree changes. See [Pending operations](../plans/skills-repo-design.md#55-commands)
+working-tree changes, so review those first. Commit other edits yourself with
+`git commit -m "…" -- <paths>`. See [Pending operations](../plans/skills-repo-design.md#55-commands)
 for the transaction model.
 
 ## Verification
@@ -67,5 +76,5 @@ doctor runs them.
 
 | Command | Behavior and options |
 |---|---|
-| `verify-instructions [agent…]` | Tests recognition of one rule in global instructions. Accepted agents are `codex`, `claude`, `opencode` and `vibe` (defaults to all); specify each at most once. Exits with status 1 if any selected agent does not verify. See [Verify instruction loading](../../README.md#verify-instruction-loading) for interpretation. |
-| `verify-skills [skill…]` | Evaluates automatic skill selection for configured cases (defaults to all). Specify each canonical key at most once. `--agent codex\|claude` defaults to Codex; `--trials <count>` repeats each case in 1–20 fresh sessions (default 1). `--dry-run` previews prompts and expectations without provider calls. `--json --summary` returns trial results and per-skill counts and rates; text output always includes these. Exits with status 1 unless all selected cases verify. See [Verify automatic skill selection](../../README.md#verify-automatic-skill-selection) for fixture configuration and result semantics. |
+| `verify-instructions [agent…]` | Tests recognition of one rule in global instructions. Accepted agents are `codex`, `claude`, `opencode` and `vibe` (defaults to all); specify each at most once. Exits with status 1 if any selected agent does not verify. See [Check the rules](verify.md#check-the-rules) for interpretation. |
+| `verify-skills [skill…]` | Evaluates automatic skill selection for configured cases (defaults to all). Specify each canonical key at most once. `--agent codex\|claude` defaults to Codex; `--trials <count>` repeats each case in 1–20 fresh sessions (default 1). `--dry-run` previews prompts and expectations without provider calls. `--json --summary` returns trial results and per-skill counts and rates; text output always includes these. Exits with status 1 unless all selected cases verify. See [Check the skills](verify.md#check-the-skills) for reading results and adding test cases. |

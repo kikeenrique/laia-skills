@@ -164,7 +164,7 @@ and the installer can preserve upstream resolution, patches and cross-skill refe
 The human owner approved the four proposed names. The manifest now sets `installAs`
 for `swiftui-view-patterns`, `swiftui-code-review`, `swift-concurrency-diagnostics`
 and `swift-concurrency-review` on their original keys. The CLI continues to operate on those
-canonical keys. See [local skill names](../../README.md#local-skill-names) for the installation
+canonical keys. See [local skill names](../cli/local-names.md) for the installation
 and patch workflow.
 
 The first live run after global installation used the ten configured cases. Target selection

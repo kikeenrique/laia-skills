@@ -26,7 +26,7 @@ skill and instruction conflicts. None of these commands installs skills or fetch
 
 Some skills have two names. For example, the canonical key `swiftui-pro` installs under
 `swiftui-code-review`. The table shows both and the canonical key is used for commands such
-as `show swiftui-pro`. See [Local skill names](../../README.md#local-skill-names).
+as `show swiftui-pro`. See [Give a skill a different name](local-names.md).
 
 ## Preview the full sync
 
@@ -74,7 +74,7 @@ mise run laiaskills sync --instructions-only --adopt-instructions
 ```
 
 Adoption backs up the conflicting files before replacing them. Details and target paths are in
-[Global agent instructions](../../README.md#global-agent-instructions). A named skill sync
+[Share your rules with every agent](agent-instructions.md). A named skill sync
 such as `mise run laiaskills sync replay` is available for skill-only work.
 
 ## Check the result
@@ -90,6 +90,5 @@ applicable mirror links should be linked. Inspect any remaining doctor findings 
 the dry run after resolving them. A completed full sync has no outstanding planned changes.
 Start a fresh agent session to load changed global instructions.
 
-The local file comparison is sufficient for this tutorial. The
-[command reference](commands.md#verification) also describes the optional verification commands
-that contact configured agent providers.
+The local file comparison is sufficient for this tutorial. To test real agent sessions as well,
+see [Check that agents load the rules and skills](verify.md).

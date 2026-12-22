@@ -142,7 +142,7 @@ working, but deep links and path-based installs (`npx skills add …/mise/skills
 - **`installAs`** (optional) sets the local name exposed to agents. The canonical manifest key still
   identifies the skill for source resolution, CLI arguments, patches and verification cases. Local
   names use lowercase hyphen-case (at most 64 characters). Every canonical key and other alias reserves
-  its spelling, including disabled entries. See [local skill names](../../README.md#local-skill-names).
+  its spelling, including disabled entries. See [local skill names](../cli/local-names.md).
 - **`skipMirrors`** (optional) lists mirrors from `agents.json` that get no link, e.g.
   `"skipMirrors": ["claude"]` for a skill Claude already gets another way (decision 18). The skill is
   still pinned, checked, upgraded, and copied into the hub; `sync` removes an existing link to it from
@@ -598,11 +598,12 @@ of third-party sources.
 | 2026-12-16 | **Xcode 27.3 final snapshotted** in the mirror (`v27.3.0`), and the pin moved to it. It is the RC's build (27C47), so `check` could not report it; it now prints a hint for that case (decision 22) and the skills are identical; only `snapshot.json`'s `prerelease` changed. **Four quiet pins moved** (`ehmo`, `awesome-copilot`, `rshankras`, `wshobson/agents`; their commits change none of the installed skills) so `check` lists only what matters. **`translation` and `translation-coordinator` patched** to name each other without Xcode's `xcode-integration:` plugin prefix, which doesn't resolve outside Xcode; the coordinator told every subagent to use the prefixed name |
 | 2026-12-16 | **mise v2026.12.8 → v2026.12.10** (agent re-check; plugin 0.4.15): task `retry`, `shard` and `matrix`, runs over SSH (`mise run --on`), the built-in `shell = "mise"`, `mise sbom`, `mise upgrade --pr`, `[completions]`, skills `exclude`/`frontmatter`, per-tool uninstall commands, and corrections to trust, `http:` headers and `!@gitignore`. A sample of the new options was checked against the pinned upstream docs |
 | 2026-12-17 | **Third prompt audit**, a focused pass over the new and rewritten skills: 11 findings, all fixed, in ten third-party patches and `ios-simulator-ui-flow` 1.0.6. Details in [prompt-audit.md](prompt-audit.md) |
-| 2026-12-19 | **Global agent instructions.** Full `sync` and `sync --instructions-only` render the [shared rules](../../tools/config/global-agents.md) and optional per-agent additions into self-contained files. The 2026-12-18 control test with Codex 0.178.0 and Vibe 3.2.4 showed both read inline text and skipped an `@rules.md` import. Claude Code keeps its permission guidance and RTK hook instructions. Codex keeps its explicit RTK prefix rule. OpenCode and Vibe receive just the shared rules. `doctor` compares the files with the sources and the last installed contents. See [migration and conflict handling](../../README.md#global-agent-instructions). |
+| 2026-12-19 | **Global agent instructions.** Full `sync` and `sync --instructions-only` render the [shared rules](../../tools/config/global-agents.md) and optional per-agent additions into self-contained files. The 2026-12-18 control test with Codex 0.178.0 and Vibe 3.2.4 showed both read inline text and skipped an `@rules.md` import. Claude Code keeps its permission guidance and RTK hook instructions. Codex keeps its explicit RTK prefix rule. OpenCode and Vibe receive just the shared rules. `doctor` compares the files with the sources and the last installed contents. See [migration and conflict handling](../cli/agent-instructions.md). |
 | 2026-12-19 | **Security disclosures discarded** by the human owner. Keep the local patches for apple-hig-designer and xcsift. |
-| 2026-12-19 | **[Instruction verification](../../README.md#verify-instruction-loading).** The opt-in `verify-instructions` command starts fresh CLI sessions and tests recall of the naming rule. Codex, Claude Code and Vibe returned both names. OpenCode reported that the configured model was unavailable on the current subscription. Routine checks remain offline. |
+| 2026-12-19 | **[Instruction verification](../cli/verify.md#check-the-rules).** The opt-in `verify-instructions` command starts fresh CLI sessions and tests recall of the naming rule. Codex, Claude Code and Vibe returned both names. OpenCode reported that the configured model was unavailable on the current subscription. Routine checks remain offline. |
 | 2026-12-19 | **Documentation skills.** Anthropic’s `documentation` covers READMEs, runbooks, HTTP APIs, architecture and onboarding. GitHub’s `documentation-writer` covers Diátaxis guides and information architecture without an outline approval gate. GitHub’s `docs-sync-audit` checks existing documentation against the implementation, with optional scanning of trusted, bounded inputs. The `swift-docc` skill from tonytins covers Swift comments, catalogs, tutorials and local builds. Local patches keep this work in the project and preserve sandbox settings. The audit scanner passed its 25 tests. A small catalog with an article, tutorial overview and lesson compiled with warnings as errors after adding the mandatory chapter image. |
-| 2026-12-20 | **[Skill selection checks](../../README.md#verify-automatic-skill-selection).** `verify-skills` starts a fresh Codex or Claude Code session per request. The first eight cases pair an expected trigger with a near miss for each documentation skill. A successful direct read or Claude Skill invocation counts as evidence. A negative case without a corresponding observed positive stays inconclusive. An explicit Codex request naming a skill produced no read event, while a direct shell read produced one. The Codex run returned four mismatches and four inconclusive negatives. Claude Code recorded a load for the Diátaxis guide and none for the incident runbook or CLI audit. |
+| 2026-12-20 | **[Skill selection checks](../cli/verify.md#check-the-skills).** `verify-skills` starts a fresh Codex or Claude Code session per request. The first eight cases pair an expected trigger with a near miss for each documentation skill. A successful direct read or Claude Skill invocation counts as evidence. A negative case without a corresponding observed positive stays inconclusive. An explicit Codex request naming a skill produced no read event, while a direct shell read produced one. The Codex run returned four mismatches and four inconclusive negatives. Claude Code recorded a load for the Diátaxis guide and none for the incident runbook or CLI audit. |
+| 2026-12-22 | **README cut to a page.** It had grown from 892 to 1,963 words by documenting each feature in place. The detail is now in three plain guides under `docs/cli/`: [local names](../cli/local-names.md), [agent instructions](../cli/agent-instructions.md) and [checks](../cli/verify.md). `AGENTS.md` and a patch to the `documentation` skill keep new features out of the README. |
 
 ### Skill discovery check (2026-12-20)
 
@@ -625,7 +626,7 @@ Keep the identifiers stable while checking whether the difference repeats.
 
 ### Repeated skill checks (2026-12-20)
 
-[`verify-skills`](../../README.md#verify-automatic-skill-selection) now runs the eight
+[`verify-skills`](../cli/verify.md#check-the-skills) now runs the eight
 documentation cases against the same synthetic Finch project in separate working directories.
 `--trials` repeats the selected cases. The report counts target selection, false positives,
 overlap with other configured skills and excluded results. A positive with overlap is a
@@ -664,7 +665,7 @@ patch folders. The installer records the physical name and applied name mapping,
 standalone references in installed Markdown and Codex sidecars, and migrates hub copies
 and mirror links with backups. Patch capture reverses the recorded rendering. The verifier
 normalises observed local names to canonical keys. The macOS and Linux suites passed with
-113 library and 41 CLI tests on Linux. See [local skill names](../../README.md#local-skill-names).
+113 library and 41 CLI tests on Linux. See [local skill names](../cli/local-names.md).
 The migration refreshed 85 managed copies. A subsequent dry-run sync and doctor returned
 empty results. Codex's catalog preview showed the four new names and no original paths.
 The installed-name [live check](skill-name-audit.md#repeat-with-negative-controls) observed

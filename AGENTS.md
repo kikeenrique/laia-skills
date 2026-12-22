@@ -68,6 +68,10 @@ The submodule *names* in `.gitmodules` (e.g. `replay/upstream`) predate the move
 - To point an `upstream/` at a **different project** (as `ios-simulator-ui-flow` moved from AXe to manzanero): `git submodule set-url -- <path> <url>`, `git -C <path> remote set-url origin <url>`, fetch, check out the tag, then delete every local tag the new remote does not have (`git -C <path> ls-remote --tags origin` against `git -C <path> tag -l`). The old project's tags stay in the submodule's git folder otherwise, and `check` and `upgrade` take the highest of them for the newest release (on 2026-12-01 AXe's v2.2.0 showed as manzanero's).
 - The re-check agent only edits the skill folder. If the plugin's `description` in `plugin.json` and `marketplace.json`, or its README row, quotes the upstream version or counts, update them and `git add` them before `laiaskills commit`; it commits `plugin.json` and `marketplace.json` with the bump, but not `README.md`, so commit that with a pathspec (or amend it into the bump commit).
 
+## README and guides
+
+`README.md` stays about one page, written for people. A new feature gets its own short guide in `docs/cli/`, linked from `docs/cli/commands.md`, never a new README section.
+
 ## Adding a plugin
 
 Each folder under `first-party/` is a plugin: `first-party/<plugin>/.claude-plugin/plugin.json` + `first-party/<plugin>/skills/` + `first-party/<plugin>/upstream/` (submodule, see above) when the skill documents an upstream project.
@@ -79,7 +83,7 @@ To add a plugin:
 1. Write the skills in `first-party/<plugin>/skills/<skill>/` — each with its `SKILL.md`, and `references/` and `assets/` as needed. If the skill documents an upstream project, pin it as `first-party/<plugin>/upstream/` (`git submodule add <repo-url> first-party/<plugin>/upstream`, pinned per the rules above).
 2. Write `first-party/<plugin>/.claude-plugin/plugin.json` (model it on `first-party/replay/`). Skill paths are relative to the plugin dir: `"skills": ["./skills/<skill>", ...]`.
 3. Register the plugin in `.claude-plugin/marketplace.json`. Skill paths there are relative to the repo root: `"skills": ["./first-party/<plugin>/skills/<skill>", ...]`.
-4. Add a `/plugin install <plugin>@laia-skills` line and a Plugins-table row to `README.md`.
+4. Add a row to the plugin table in `README.md`: one short, plain sentence, no versions or counts.
 5. List each of its skills in `skills.json` as `{ "source": "first-party" }` (the validator warns about first-party skills that are missing).
 6. Run `mise run validate` (or `ruby tools/scripts/validate_skills.rb`) and fix any errors before committing.
 
