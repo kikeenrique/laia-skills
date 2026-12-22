@@ -1,80 +1,159 @@
-# laiaskills command reference
+# All commands
 
-Run commands from the repository root using `mise run laiaskills <command>`. For example:
+Run commands from the repo folder as `mise run laiaskills <command>`. To see all options, put `help`
+first: `mise run laiaskills help sync`.
+
+- Name skills as `skills.json` does, even if [agents see another name](local-names.md).
+- `--yes` skips the confirmation. Without a terminal, commands that ask need it.
+- Most commands accept `--json`, for scripts.
+- Nothing is ever pushed.
+- Replaced or removed skills go to `~/.agents/.laiaskills/backups/`: the last three copies of each.
+
+## See what is installed
+
+These change nothing.
+
+| Command | What it shows |
+|---|---|
+| `list` | Every skill and its version. `list swift` filters |
+| `show xctrace` | One skill in detail, with its full text |
+| `sources` | The repos the skills come from |
+| `doctor` | Problems, such as missing downloads or broken links |
+
+In scripts, `doctor` exits with status 1 for errors, not warnings.
+
+## Keep skills up to date
+
+### `check`
+
+Looks online for newer versions, without changing any skill. It also reports installed copies that are
+edited or out of date, sources that moved, Claude Code plugin updates, and Xcode versions whose skills
+are not saved here yet.
+
+In scripts, `--exit-code` gives status 1 for any of these except plugin updates.
+
+### `upgrade`
+
+Moves to the newest release, or to the latest commit for sources not on a release.
 
 ```sh
-mise run laiaskills list --json
-mise run laiaskills sync --help
+mise run laiaskills upgrade            # everything out of date
+mise run laiaskills upgrade xctrace    # all skills from xctrace's source
 ```
 
-Every subcommand accepts `--repo <path>` to select a repository (defaults to the nearest
-folder containing `skills.json`) and `--json` for machine-readable output. Skill arguments
-use the canonical keys from `skills.json`. See [Give a skill a different name](local-names.md)
-for the relationship between keys and installed folder names.
+**Changes:** this machine, and files in the repo, staged for `commit`. It shows what is new and asks
+first.
 
-Commands with confirmation prompts use a terminal. Where supported, `--yes` confirms
-without prompting. See the [first-sync tutorial](first-sync.md) for a guided example.
+- **It replaces installed copies you edited.** Save your edits with [`patch`](#patch) first.
+- **It can start a paid agent session.** When a skill written here follows a project with a new version,
+  Claude Code updates the skill. `--no-agent` skips this. Commit your own edits to the skill first, or
+  the upgrade stops halfway. To upgrade only one, give its path: `first-party/mise/upstream`.
+- **A patch may no longer fit.** The upgrade ends with an error and that skill keeps its old copy. Fix
+  or delete the patch in `patches/<skill>/`, then run `sync` and `commit`.
 
-## Inspect and diagnose
+## Apply to this machine
 
-| Command | Behavior and options |
+### `sync`
+
+Makes this machine match the repo: installs, updates and removes skills, and installs
+[your agent rules](agent-instructions.md). Run it after `git pull`, or to
+[set up a new machine](first-sync.md).
+
+```sh
+mise run laiaskills sync --dry-run   # only show what would change
+```
+
+**Changes:** this machine only. It asks before removing a skill or replacing one from another tool. It
+skips copies you edited, unless you add `--force`.
+
+`sync xctrace` handles only that skill, not the rules.
+
+### `install <skill>`
+
+Installs a skill again, even if nothing changed.
+
+**Changes:** this machine only. It asks before replacing your edits or another tool's copy.
+
+For skills written here, `sync` and `install` use the last commit. To try uncommitted edits, use
+`install mise --working-tree`.
+
+## Save to git
+
+### `commit`
+
+Commits what `add`, `remove`, `upgrade` and `patch` staged.
+
+**Changes:** makes local commits, after showing the messages and asking. If a skill written here was
+upgraded, it also raises the plugin's version and reinstalls the skill.
+
+**It includes your other edits to the same files**, such as `skills.json`. Look at `git diff HEAD` first.
+
+For other work, use `git commit -m "…" -- <files>`. A plain `git commit` also takes the staged changes.
+
+## Find, add and remove skills
+
+### `find` and `browse`
+
+`find swiftui` searches the skills.sh website. `browse <owner>/<repo>` looks inside a repo without
+adding it. Both let you read a skill and add it from a menu, after asking.
+
+Arrow keys move, `/` filters, Enter picks and Ctrl-C quits. Read a skill's scripts before you add it.
+
+### `add`
+
+```sh
+mise run laiaskills add <owner>/<repo> --skill <name>
+```
+
+Adds the repo at its newest release and installs the skill. Without `--skill`, you choose from a list.
+
+**Changes:** this machine, and staged files in the repo. **It does not ask**, even when it replaces an
+installed skill of the same name.
+
+### `remove <skill>`
+
+Uninstalls a skill and takes it out of `skills.json`.
+
+**Changes:** this machine, and staged files in the repo. It asks first. **It also deletes the skill's
+patches**, and its source if no other skill uses it.
+
+To keep the skill in the repo, [disable it](#settings-in-skillsjson) instead.
+
+## Change someone else's skill
+
+### `patch`
+
+Edit the installed copy in `~/.agents/skills/`, then save the edits with a reason:
+
+```sh
+mise run laiaskills patch xctrace -m "remove unsafe script"
+```
+
+**Changes:** adds a staged file in `patches/` and reinstalls the skill. It does not ask.
+
+Later installs apply the patch again. An upgrade deletes it if the new version already has the fix.
+Never edit `third-party/`.
+
+## Check that agents use them
+
+`verify-instructions` tests the rules and `verify-skills` tests the skills. **Both start real agent
+sessions, which can cost money.** [Read how](verify.md) first.
+
+## Move from another tool
+
+`import` lists skills installed with `npx skills`, and changes nothing. To move them here:
+
+1. `import --apply` adds them to the repo, staged, without asking.
+2. Run `sync`, then `commit`.
+3. `import --prune` removes them from the other tool's list, after asking and backing it up.
+
+## Settings in `skills.json`
+
+| Setting | What it does |
 |---|---|
-| `list [filter]` | Skills declared in `skills.json` with source, pinned version, patch count, install and mirror state, and upstream status from the last fetch. Filters by key, local name or source. `--all` includes unmanaged skills found in the hub. |
-| `show <skill>` | Detailed description, source, agents, install locations and rendered `SKILL.md`. `--open` reveals the installed copy or source folder in the file manager (Finder or `xdg-open`). |
-| `sources` | Configured sources with available and used skill counts, pinned version and tracked branch. Uses information from the last fetch. |
-| `check` | Fetches tags for third-party sources and first-party `upstream/` pins, using `git ls-remote` for shallow sources. For tagged sources reports newer releases. For untagged sources reports how far the pin is behind the tracked branch. Also reports unsynced or modified copies, patch conflicts or patches already present in the newest version, renamed or transferred repositories, Claude plugin updates and Xcode snapshot gaps. `--offline` uses previously fetched information and skips repository rename checks. `--exit-code` exits with status 1 for outdated sources, install drift, renames or missing Xcode snapshots. |
-| `doctor` | Read-only checks of ambiguous or unresolvable manifest names, unknown `skipMirrors` values, missing recorded hub folders, local-name migration, foreign installations, broken or missing mirror links, links bypassing the hub or present in skipped mirrors, stale `~/.agents/.skill-lock.json` entries, unused sources, conflicting or already-applied patches, global instructions, duplicate Claude plugin skills, and missing or undeclared Claude plugins. Exits with status 1 on errors. Warnings alone do not fail. |
+| `"disabled": true` | Keeps a skill in the repo but not installed |
+| `"installAs": "<name>"` | [Gives a skill another name](local-names.md) |
+| `"skipMirrors": ["claude"]` | For skills Claude Code already gets elsewhere |
+| `"claudePlugins": […]` | Expected Claude Code plugins; `doctor` reports differences |
 
-## Discover and add
-
-| Command | Behavior and options |
-|---|---|
-| `browse [source]` | Displays a source's skills, status, descriptions and files, with preview and add actions in a terminal. Accepts a submodule path, `owner/repo`, `owner/repo@skill` or Git URL. An unregistered source is examined in a throwaway clone, deleted when the command exits. Without a source, choose from configured sources. `--skill <name>` prints that skill's contents; `--shallow` downloads only the pinned snapshot when adding. |
-| `find [query]` | Searches skills.sh in catalog relevance order, then browses a result in a terminal. With no query, prompts interactively. Scripts and JSON output need a query. `--limit <count>` defaults to 20; `--shallow` applies when adding. This is the only command that calls an online catalog. |
-| `add <source>` | Pins a third-party submodule to the newest release when available, adds manifest entries and installs the chosen skills. Accepts `owner/repo`, `owner/repo@skill`, or a Git URL (`https://`, `git@host:`, `file://`); the owner and repository are the final two path segments. Use repeatable `--skill <name>` to select skills, or the interactive picker. The shortest path wins when a skill has multiple copies; `--path <folder>` selects another path and requires exactly one skill. `--shallow` downloads only the pinned snapshot; `--no-install` skips installation. Changes are staged. |
-
-In a terminal, `browse` and `find` show lists: the arrow keys move, `/` filters, Enter picks and
-Ctrl-C quits. A skill's full `SKILL.md` opens in your pager (`$PAGER`, or `less`).
-
-## Install and migrate
-
-| Command | Behavior and options |
-|---|---|
-| `sync [skill…]` | Installs missing skills, updates copies that lag their pin, migrates local names, replaces foreign copies, removes skills dropped from the manifest or disabled, and repairs mirrors including skipped mirrors. Full sync also installs global instructions. Run it after `git pull`. Named sync limits installation to those canonical keys and skips removals and instructions. `--dry-run` previews changes. Modified copies are skipped unless `--force` is supplied. Replacement of foreign copies and removal of recorded skills ask for confirmation (`--yes` confirms; without a terminal, the command stops if confirmation is needed). `--instructions-only` changes only global instructions; `--adopt-instructions` backs up and replaces conflicting instruction files, but never symlinks, folders or unreadable files. These two flags cannot be combined with named skill arguments. Neither `--force` nor `--yes` authorizes instruction adoption. |
-| `install <skill…>` | Reinstalls named enabled skills at their pins in the hub and creates mirror links, even if currently up to date. Asks before replacing foreign or modified copies (`--yes` confirms). `--working-tree` copies uncommitted first-party edits for testing. |
-| `remove <skill>` | Removes the manifest entry, backs up the installed managed copy, removes mirrors and deletes its patches. Drops the third-party submodule when no skill uses it, unless `--keep-source` is given. Asks for confirmation (`--yes` confirms). Changes are staged. |
-| `import` | Plans migration from `~/.agents/.skill-lock.json`. GitHub entries map directly; local-path entries use the source clone's origin URL. `--apply` adds sources and skills (staged, with installation deferred to sync), and repeatable `--shallow <owner/repo>` selects large sources. After sync, run separately with `--prune` to remove lock entries for migrated or no-longer-installed skills, keeping entries for skills other tools still install. Pruning asks first (`--yes` confirms) and backs up the lock file. |
-
-See [Share your rules with every agent](agent-instructions.md) for target paths
-and conflict handling.
-
-Two optional settings in `skills.json` affect these commands:
-
-- `"skipMirrors": ["claude"]` on a skill keeps it out of Claude Code's folder, for a skill Claude
-  Code already gets another way.
-- `"claudePlugins"`, at the top level, lists the Claude Code plugins that should be installed.
-  `doctor` then reports missing and unexpected ones.
-
-## Update and commit
-
-| Command | Behavior and options |
-|---|---|
-| `upgrade [skill-or-source…]` | Takes canonical skill keys or submodule paths (default: all outdated sources). Moves to the newest release tag or tracked branch head; `--to <tag-or-commit>` overrides this for exactly one target. Shows the log and diff summary before confirming (`--yes` confirms), re-resolves skill paths and reinstalls enabled skills. Modified copies can be replaced with backups; capture third-party edits with `patch` first. Disabled skills receive no reinstall. A patch conflict leaves the new pin staged and the affected copy as it was. A first-party upstream upgrade runs the [automated re-check](../plans/skills-repo-design.md#56-automated-re-check-of-first-party-skills) unless `--no-agent` is supplied. Changes are staged; `--commit` also commits them. Interactive runs offer to commit at the end (default no). |
-| `patch <skill> -m <reason>` | Saves local edits to a managed installed third-party skill as `patches/<skill>/NNNN-<slug>.patch`, stages the patch and reinstalls with it. `--reason` is the long form of `-m`. `--from <file>` uses an existing patch with paths relative to the skill folder and `a/` and `b/` prefixes. On upgrade, patches already present upstream are dropped and incompatible patches stop the upgrade. See [Local patches](../plans/skills-repo-design.md#58-local-patches-security-fixes-and-similar). |
-| `commit` | Commits pending operations locally with generated Conventional Commit messages. Additions and removals share a group, third-party bumps another, each re-pinned first-party plugin its own `docs(<plugin>): refresh guidance for <upstream> <tag>` commit, and each patch its own `fix(<skill>)` commit. First-party bumps update `plugin.json` and `marketplace.json`. `--bump patch\|minor\|major` selects the version increment (prompts interactively, defaults to patch with `--yes`). Review and confirm the generated messages (`--yes` confirms). Never pushes. |
-
-Only the paths involved in pending operations are committed, including their current
-working-tree changes, so review those first. Commit other edits yourself with
-`git commit -m "…" -- <paths>`. See [Pending operations](../plans/skills-repo-design.md#55-commands)
-for the transaction model.
-
-## Verification
-
-These commands start fresh agent sessions with configured providers. Provider requests can
-cost money and session data may be retained by the provider. Neither ordinary sync nor
-doctor runs them.
-
-| Command | Behavior and options |
-|---|---|
-| `verify-instructions [agent…]` | Tests recognition of one rule in global instructions. Accepted agents are `codex`, `claude`, `opencode` and `vibe` (defaults to all); specify each at most once. Exits with status 1 if any selected agent does not verify. See [Check the rules](verify.md#check-the-rules) for interpretation. |
-| `verify-skills [skill…]` | Evaluates automatic skill selection for configured cases (defaults to all). Specify each canonical key at most once. `--agent codex\|claude` defaults to Codex; `--trials <count>` repeats each case in 1–20 fresh sessions (default 1). `--dry-run` previews prompts and expectations without provider calls. `--json --summary` returns trial results and per-skill counts and rates; text output always includes these. Exits with status 1 unless all selected cases verify. See [Check the skills](verify.md#check-the-skills) for reading results and adding test cases. |
+`claudePlugins` goes at the top level, the others on a skill. Run `sync` after changing those.

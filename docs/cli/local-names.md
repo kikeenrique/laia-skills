@@ -41,6 +41,6 @@ To undo the rename, delete `installAs` and run a full sync again.
 - **The name is rejected.** The error says whether it is badly written or already taken. Pick another.
 - **A skill shows `skip (edited in place)`.** Someone edited the installed copy. For another
   author's skill, keep the edits with
-  [`patch`](commands.md#update-and-commit). To drop them, add `--force` to the sync.
+  [`patch`](commands.md#patch). To drop them, add `--force` to the sync.
 - **Sync asks to replace a skill.** Something it did not install already uses that name. If you
   agree, the old copy goes to `~/.agents/.laiaskills/backups/`.
