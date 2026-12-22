@@ -107,8 +107,8 @@ mise run laiaskills add <owner>/<repo> --skill <name>
 
 Adds the repo at its newest release and installs the skill. Without `--skill`, you choose from a list.
 
-**Changes:** this machine, and staged files in the repo. **It does not ask**, even when it replaces an
-installed skill of the same name.
+**Changes:** this machine, and staged files in the repo. It asks before it replaces a copy
+you edited or another tool installed.
 
 ### `remove <skill>`
 

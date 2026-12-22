@@ -372,7 +372,11 @@ struct BrowseSession {
     /// Adds the marked skills after a confirmation; returns the names added.
     private func add(_ names: [String], _ target: Target, context: Context) throws -> [String] {
         guard !names.isEmpty, let spec = target.spec else { return [] }
-        guard ui.confirm("Add \(names.joined(separator: ", ")) from \(target.label)?", default: true) else { return [] }
+        let replaced = Installer(repo: context.repo, environment: context.environment)
+            .replacedCopies(adding: names, from: spec.submodulePath)
+        let question = "Add \(names.joined(separator: ", ")) from \(target.label)?" + (replaced.isEmpty ? ""
+            : " This replaces the current copies of \(replaced.joined(separator: ", ")). They go to backups.")
+        guard ui.confirm(question, default: replaced.isEmpty) else { return [] }
         let tag = try Adder.addSource(spec, repo: context.repo.root, shallow: shallow)
         let available = Adder.skills(in: spec.submodulePath, repo: context.repo.root)
         let chosen = try names.map { name in
@@ -382,7 +386,7 @@ struct BrowseSession {
             return match
         }
         let added = try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: nil,
-                                  install: true, options: options, repo: context.repo)
+                                  install: true, replacing: replaced, options: options, repo: context.repo)
         ui.success("Added \(added.joined(separator: ", ")) from \(spec.submodulePath)" + (tag.map { " at \($0)" } ?? "")
             + " and installed. Staged; commit with `laiaskills commit`.")
         return added

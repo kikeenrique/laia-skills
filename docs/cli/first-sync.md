@@ -77,7 +77,7 @@ Sync asks before it removes a skill or replaces one that another tool put in `~/
 Answer No and it stops without changing anything. Replaced skills are saved in
 `~/.agents/.laiaskills/backups/`.
 
-It does not ask about a skill folder of the same name in `~/.claude/skills`, but saves that too.
+It does not ask about a folder or link of the same name in `~/.claude/skills`, but saves that too.
 
 ## 6. Check that it worked
 

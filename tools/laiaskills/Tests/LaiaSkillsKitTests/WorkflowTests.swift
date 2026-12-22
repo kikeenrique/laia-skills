@@ -67,6 +67,21 @@ import LaiaSkillsTestSupport
         #expect(try Repository(root: setup.repo).manifest.skills["gamma"] == SkillEntry(source: spec.submodulePath))
     }
 
+    @Test func undoingANewSourceLeavesTheRepoAsItWas() throws {
+        let setup = try SkillsRepoFixture()
+        try setup.fixture.originRepo("origin-gamma", commits: [("README", "v1.0.0")])
+        let spec = SourceSpec(owner: "o", repository: "gamma", url: setup.fixture.url("origin-gamma").path)
+        let config = try setup.fixture.read("repo/.git/config")
+        for _ in 1...2 {
+            #expect(try Adder.addSource(spec, repo: setup.repo, shallow: false) == "v1.0.0")
+            try SourceEditor.undoAddSource(spec.submodulePath, repo: setup.repo)
+            #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
+            #expect(try setup.fixture.read("repo/.git/config") == config)
+            #expect(!setup.fixture.exists("repo/.git/modules/third-party/o__gamma"))
+        }
+        #expect(setup.fixture.exists("repo/third-party/o__beta/skills/beta/SKILL.md"))
+    }
+
     @Test func removingTheLastSkillOfASourceDropsTheSubmodule() throws {
         let setup = try SkillsRepoFixture()
         let dropped = try SourceEditor.removeSkill("beta", repo: try Repository(root: setup.repo), keepSource: false)

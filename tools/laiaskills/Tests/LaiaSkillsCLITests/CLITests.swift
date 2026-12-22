@@ -158,6 +158,23 @@ import Testing
         #expect((beta?["mirrors"] as? [String: String])?["claude"] == "skipped")
     }
 
+    @Test func syncBacksUpAForeignMirrorLinkWithoutAsking() throws {
+        let setup = try SkillsRepoFixture()
+        #expect(try laiaskills(setup, "sync", "--yes").status == 0)
+        try setup.fixture.skill("home/dev/beta", name: "mine")
+        try FileManager.default.removeItem(at: setup.fixture.url("home/.claude/skills/beta"))
+        try setup.fixture.symlink("home/.claude/skills/beta", to: "../../dev/beta")
+
+        let sync = try laiaskills(setup, "sync")
+        #expect(sync.status == 0, "\(sync.stderr)")
+        #expect(try FileManager.default.destinationOfSymbolicLink(
+            atPath: setup.fixture.url("home/.claude/skills/beta").path) == "../../.agents/skills/beta")
+        let saved = try #require(try backups(setup).first { $0.hasPrefix("claude-beta-") })
+        #expect(try FileManager.default.destinationOfSymbolicLink(
+            atPath: setup.fixture.url("home/.agents/.laiaskills/backups/\(saved)").path) == "../../dev/beta")
+        #expect(try setup.fixture.read("home/dev/beta/SKILL.md").contains("name: mine"))
+    }
+
     @Test func importPruneRemovesLockEntriesOnceSynced() throws {
         let setup = try SkillsRepoFixture()
         #expect(try laiaskills(setup, "sync", "--yes").status == 0)
@@ -176,13 +193,7 @@ import Testing
 
     @Test func addInstallsAndCommitsALocalSource() throws {
         let setup = try SkillsRepoFixture()
-        try setup.fixture.originRepo("origins/acme/gamma", commits: [("README", nil)])
-        try setup.fixture.skill("origins/acme/gamma/skills/gamma", name: "gamma")
-        try setup.fixture.git("add", ".", in: "origins/acme/gamma")
-        try setup.fixture.git("commit", "--quiet", "-m", "gamma", in: "origins/acme/gamma")
-        try setup.fixture.git("tag", "v2.0.0", in: "origins/acme/gamma")
-
-        let add = try laiaskills(setup, "add", "file://\(setup.fixture.url("origins/acme/gamma").path)", "--skill", "gamma", "--json")
+        let add = try laiaskills(setup, "add", gammaOrigin(setup), "--skill", "gamma", "--json")
         #expect(add.status == 0, "\(add.stderr)")
         #expect(try add.jsonObject()["tag"] as? String == "v2.0.0")
         #expect(try setup.fixture.read("repo/skills.json").contains(#""gamma": { "source": "third-party/acme__gamma" }"#))
@@ -191,6 +202,66 @@ import Testing
         #expect(try laiaskills(setup, "commit", "--yes").status == 0)
         #expect(try lastSubject(setup) == "feat(skills): add gamma")
         #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
+    }
+
+    @Test func addAsksBeforeReplacingAnotherToolsCopy() throws {
+        let setup = try SkillsRepoFixture()
+        let url = try gammaOrigin(setup)
+        try setup.fixture.skill("home/.agents/skills/gamma", name: "theirs")
+        let manifest = try setup.fixture.read("repo/skills.json")
+
+        // `owner/repo@skill` only works for GitHub, so `--skill` stands in for both.
+        let refused = try laiaskills(setup, "add", url, "--skill", "gamma")
+        #expect(refused.status != 0)
+        #expect(refused.stderr.contains("gamma") && refused.stderr.contains("--yes"))
+        #expect(try setup.fixture.read("repo/skills.json") == manifest)
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
+        #expect(!setup.fixture.exists("repo/third-party/acme__gamma"))
+        #expect(!setup.fixture.exists("repo/.git/modules/third-party/acme__gamma"))
+        #expect(!setup.fixture.exists("repo/.git/laiaskills/pending.json"))
+        #expect(try setup.fixture.read("home/.agents/skills/gamma/SKILL.md").contains("name: theirs"))
+
+        let added = try laiaskills(setup, "add", url, "--skill", "gamma", "--yes")
+        #expect(added.status == 0, "\(added.stderr)")
+        #expect(try setup.fixture.read("home/.agents/skills/gamma/SKILL.md").contains("name: gamma"))
+        let saved = try #require(try backups(setup).first { $0.hasPrefix("gamma-") })
+        #expect(try setup.fixture.read("home/.agents/.laiaskills/backups/\(saved)/SKILL.md").contains("name: theirs"))
+    }
+
+    @Test func addWithoutInstallingDoesNotAsk() throws {
+        let setup = try SkillsRepoFixture()
+        let url = try gammaOrigin(setup)
+        try setup.fixture.skill("home/.agents/skills/gamma", name: "theirs")
+        let add = try laiaskills(setup, "add", url, "--skill", "gamma", "--no-install")
+        #expect(add.status == 0, "\(add.stderr)")
+        #expect(try setup.fixture.read("home/.agents/skills/gamma/SKILL.md").contains("name: theirs"))
+    }
+
+    /// laiaskills' own copy of a skill that left skills.json asks only when it was edited.
+    @Test func addAsksBeforeReplacingItsOwnEditedCopy() throws {
+        let setup = try SkillsRepoFixture()
+        let url = try gammaOrigin(setup)
+        let manifest = try setup.fixture.read("repo/skills.json")
+        #expect(try laiaskills(setup, "add", url, "--skill", "gamma").status == 0)
+
+        try setup.fixture.write("repo/skills.json", manifest)
+        #expect(try laiaskills(setup, "add", url, "--skill", "gamma").status == 0)
+
+        try setup.fixture.write("repo/skills.json", manifest)
+        try setup.fixture.write("home/.agents/skills/gamma/SKILL.md", "my edit")
+        let refused = try laiaskills(setup, "add", url, "--skill", "gamma")
+        #expect(refused.status != 0)
+        #expect(refused.stderr.contains("--yes"))
+        #expect(try setup.fixture.read("repo/skills.json") == manifest)
+        #expect(try setup.fixture.read("home/.agents/skills/gamma/SKILL.md") == "my edit")
+        // The source was there before this run, so it stays.
+        #expect(setup.fixture.exists("repo/third-party/acme__gamma/skills/gamma/SKILL.md"))
+
+        #expect(try laiaskills(setup, "add", url, "--skill", "gamma", "--yes").status == 0)
+        let edits = try backups(setup).filter {
+            try setup.fixture.read("home/.agents/.laiaskills/backups/\($0)/SKILL.md") == "my edit"
+        }
+        #expect(edits.count == 1)
     }
 
     @Test func addPathPicksOneOfSeveralCopies() throws {
@@ -405,6 +476,23 @@ func laiaskills(_ setup: SkillsRepoFixture, environment: [String: String], _ arg
     let unset = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "VIBE_HOME"].flatMap { ["-u", $0] }
     let result = try Shell.run(unset + variables + [binary.path] + arguments + ["--repo", setup.repo.path], in: setup.repo)
     return Run(status: result.status, stdout: result.stdout, stderr: result.stderr)
+}
+
+/// A local `acme/gamma` repo with one skill, released as v2.0.0. Returns its URL.
+func gammaOrigin(_ setup: SkillsRepoFixture) throws -> String {
+    let path = "origins/acme/gamma"
+    try setup.fixture.originRepo(path, commits: [("README", nil)])
+    try setup.fixture.skill("\(path)/skills/gamma", name: "gamma")
+    try setup.fixture.git("add", ".", in: path)
+    try setup.fixture.git("commit", "--quiet", "-m", "gamma", in: path)
+    try setup.fixture.git("tag", "v2.0.0", in: path)
+    return "file://\(setup.fixture.url(path).path)"
+}
+
+func backups(_ setup: SkillsRepoFixture) throws -> [String] {
+    let folder = setup.fixture.url("home/.agents/.laiaskills/backups")
+    return setup.fixture.exists("home/.agents/.laiaskills/backups")
+        ? try FileManager.default.contentsOfDirectory(atPath: folder.path) : []
 }
 
 func lastSubject(_ setup: SkillsRepoFixture) throws -> String {

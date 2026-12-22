@@ -12,8 +12,8 @@ public enum BrowseStatus: String, Codable, Sendable {
     case otherTool = "other tool"
     case available = "—"
 
-    /// Whether `browse` lets you mark the skill to add. `otherTool` can be added: `sync` then asks
-    /// before replacing the other copy.
+    /// Whether `browse` lets you mark the skill to add. `otherTool` can be added: the
+    /// confirmation names the copies it replaces.
     public var canAdd: Bool { self == .available || self == .otherTool }
 }
 

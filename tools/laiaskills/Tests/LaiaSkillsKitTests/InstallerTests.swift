@@ -177,6 +177,60 @@ import LaiaSkillsTestSupport
         #expect(installer.plan([beta], force: false).first?.action == .keep)
     }
 
+    /// A mirror link that leads anywhere but the hub copy is moved to backups as a link, dangling or not.
+    @Test(arguments: [true, false])
+    func foreignMirrorLinksAreBackedUpAsLinks(targetExists: Bool) throws {
+        let setup = try SkillsRepoFixture()
+        let destination = setup.fixture.url("home/dev/beta").path
+        if targetExists { try setup.fixture.skill("home/dev/beta", name: "mine") }
+        try setup.fixture.symlink("home/.claude/skills/beta", to: destination)
+        var (installer, skills) = try setup.installer()
+        let beta = try #require(skills["beta"])
+        try installer.install(beta)
+
+        #expect(installer.mirrorsLinked(beta))
+        let backups = (try? FileManager.default.contentsOfDirectory(atPath: installer.backups.path)) ?? []
+        #expect(backups.count == 1)
+        let backup = try #require(backups.first { $0.hasPrefix("claude-beta-") })
+        #expect(try FileManager.default.destinationOfSymbolicLink(
+            atPath: installer.backups.appendingPathComponent(backup).path) == destination)
+        #expect(setup.fixture.exists("home/dev/beta/SKILL.md") == targetExists)
+    }
+
+    @Test func mirrorLinksToTheHubCopyAreRewrittenWithoutABackup() throws {
+        let setup = try SkillsRepoFixture()
+        var (installer, skills) = try setup.installer()
+        let beta = try #require(skills["beta"])
+        try installer.install(beta)
+        let link = setup.fixture.url("home/.claude/skills/beta")
+        try FileManager.default.removeItem(at: link)
+        try setup.fixture.symlink("home/.claude/skills/beta", to: setup.fixture.url("home/.agents/skills/beta").path)
+
+        #expect(installer.plan([beta], force: false).first?.action == .relink)
+        try installer.linkMirrors(beta)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "../../.agents/skills/beta")
+        #expect(!setup.fixture.exists("home/.agents/.laiaskills/backups"))
+    }
+
+    @Test func mirrorLinkBackupsArePrunedAndTheirTargetsStay() throws {
+        let setup = try SkillsRepoFixture()
+        var (installer, skills) = try setup.installer()
+        let beta = try #require(skills["beta"])
+        try installer.install(beta)
+        for index in 1...4 {
+            try setup.fixture.skill("home/dev/\(index)", name: "mine")
+            try FileManager.default.removeItem(at: setup.fixture.url("home/.claude/skills/beta"))
+            try setup.fixture.symlink("home/.claude/skills/beta", to: setup.fixture.url("home/dev/\(index)").path)
+            try installer.linkMirrors(beta)
+        }
+        let backups = (try? FileManager.default.contentsOfDirectory(atPath: installer.backups.path)) ?? []
+        let kept = try backups.map {
+            try FileManager.default.destinationOfSymbolicLink(atPath: installer.backups.appendingPathComponent($0).path)
+        }
+        #expect(kept.sorted() == (2...4).map { setup.fixture.url("home/dev/\($0)").path })
+        for index in 1...4 { #expect(setup.fixture.exists("home/dev/\(index)/SKILL.md")) }
+    }
+
     @Test func disabledSkillsAreUninstalledAndNeverInstalled() throws {
         let setup = try SkillsRepoFixture()
         var (installer, skills) = try setup.installer()

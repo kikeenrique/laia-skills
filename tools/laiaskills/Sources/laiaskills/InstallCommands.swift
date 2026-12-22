@@ -186,25 +186,24 @@ struct InstallCommand: ParsableCommand {
             throw CommandError("`\(disabled.name)` is disabled in skills.json; remove `\"disabled\": true` to install it")
         }
 
-        let overwritten = targets.filter {
-            switch installer.status(of: $0) {
-            case .foreign, .modified: return true
-            default: return false
-            }
-        }
-        if !overwritten.isEmpty {
-            let names = overwritten.map(\.name).joined(separator: ", ")
-            guard try approve(ui, "Replace the current copies of \(names)? They go to backups.", yes: yes) else { throw ExitCode(1) }
-        }
+        let overwritten = installer.replacedCopies(targets)
+        try approveReplacing(overwritten, ui, yes: yes)
 
         var installed: [InstallState.Record] = []
         for skill in targets {
             installed.append(try installer.install(skill, workingTree: workingTree,
-                                                   allowForeignMigration: overwritten.contains { $0.name == skill.name }))
+                                                   allowForeignMigration: overwritten.contains(skill.name)))
         }
         if options.json { return try printJSON(Dictionary(uniqueKeysWithValues: zip(skills, installed))) }
         ui.success("Installed \(targets.map(\.name).joined(separator: ", ")).")
     }
+}
+
+/// Asks before installing over the copies of `names`, if any; stops the command when the answer is no.
+func approveReplacing(_ names: [String], _ ui: UI, yes: Bool) throws {
+    guard !names.isEmpty else { return }
+    let question = "Replace the current copies of \(names.joined(separator: ", "))? They go to backups."
+    guard try approve(ui, question, yes: yes) else { throw ExitCode(1) }
 }
 
 struct RemoveCommand: ParsableCommand {

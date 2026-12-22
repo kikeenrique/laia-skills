@@ -16,9 +16,22 @@ public enum SourceEditor {
 
         let stillUsed = manifest.skills.values.contains { $0.source == entry.source }
         guard !keepSource, !stillUsed, entry.source.hasPrefix("third-party/") else { return nil }
-        try git.run("submodule", "deinit", "--quiet", "--force", "--", entry.source)
-        try git.run("rm", "--quiet", "--force", "--", entry.source)
+        try dropSource(entry.source, git: git)
         return entry.source
+    }
+
+    private static func dropSource(_ path: String, git: Git) throws {
+        try git.run("submodule", "deinit", "--quiet", "--force", "--", path)
+        try git.run("rm", "--quiet", "--force", "--", path)
+    }
+
+    /// Undoes `Adder.addSource` for a source it has just added. Its git folder goes too: git refuses to add
+    /// the source again while that is there.
+    public static func undoAddSource(_ path: String, repo: URL) throws {
+        let git = Git(repo)
+        let gitFolder = try git.run("-C", path, "rev-parse", "--absolute-git-dir")
+        try dropSource(path, git: git)
+        try FileManager.default.removeItem(at: URL(fileURLWithPath: gitFolder))
     }
 
     /// Deletes the skill's `patches/<skill>` folder (staged), so a removed skill leaves no orphaned patches.

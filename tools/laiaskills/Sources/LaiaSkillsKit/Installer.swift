@@ -152,6 +152,25 @@ public struct Installer {
         return Set(recorded.keys).union(current.keys).filter { recorded[$0] != current[$0] }.sorted()
     }
 
+    /// The skills whose current copy installing would replace although another tool put it there or someone
+    /// edited it: ask before installing these.
+    public func replacedCopies(_ skills: [ResolvedSkill]) -> [String] {
+        skills.filter {
+            switch status(of: $0) {
+            case .foreign, .modified: return true
+            default: return false
+            }
+        }.map(\.name)
+    }
+
+    /// Same, for names about to be added from `source`. Names already in skills.json are left out: they
+    /// can't be added.
+    public func replacedCopies(adding names: [String], from source: String) -> [String] {
+        replacedCopies(names.filter { repo.manifest.skills[$0] == nil }.map {
+            ResolvedSkill(name: $0, entry: SkillEntry(source: source), folder: nil, problem: nil, submodulePath: nil, plugin: nil)
+        })
+    }
+
     // MARK: Plan
 
     /// What `sync` would do: every enabled skill in skills.json, plus removal of recorded skills that are
@@ -277,7 +296,7 @@ public struct Installer {
             throw error
         }
         pruneBackups(skill.name)
-        try linkMirrors(skill, preserveForeignLinks: aliasMigration)
+        try linkMirrors(skill)
         return record
     }
 
@@ -300,9 +319,10 @@ public struct Installer {
         try state.save(environment)
     }
 
-    /// Makes `<mirror>/<name>` a relative symlink to the hub copy. Real folders there are backed up first.
+    /// Makes `<mirror>/<name>` a relative symlink to the hub copy. Anything else there (a real folder, or
+    /// a link leading elsewhere or nowhere) is backed up first; for a link, that is the link itself.
     /// In mirrors the skill skips, removes a link to the hub copy and leaves anything else alone.
-    public func linkMirrors(_ skill: ResolvedSkill, preserveForeignLinks: Bool = false) throws {
+    public func linkMirrors(_ skill: ResolvedSkill) throws {
         let name = installedName(for: skill.name)
         if let problem = ownershipProblem(for: skill.name, physicalName: name) { throw PinError.unresolved(skill.name, problem) }
         let target = hub.appendingPathComponent(name)
@@ -314,13 +334,9 @@ public struct Installer {
                 continue
             }
             try FileManager.default.createDirectory(at: mirror.url, withIntermediateDirectories: true)
-            if isSymlink(link) {
-                if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == destination { continue }
-                if preserveForeignLinks {
-                    try backUp(link, name: "\(mirror.name)-\(name)")
-                } else {
-                    try FileManager.default.removeItem(at: link)
-                }
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == destination { continue }
+            if linksToHub(link, name: name) {
+                try FileManager.default.removeItem(at: link)
             } else if entryExists(link) {
                 try backUp(link, name: "\(mirror.name)-\(name)")
             }

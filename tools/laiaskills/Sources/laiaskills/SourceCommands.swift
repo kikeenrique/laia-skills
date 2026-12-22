@@ -9,7 +9,7 @@ struct AddCommand: ParsableCommand {
         discussion: """
         SOURCE is owner/repo (GitHub), owner/repo@skill, or a git URL (e.g. Codeberg). The submodule goes \
         to third-party/<owner>__<repo>, pinned to its newest release tag when it has one. Everything is \
-        staged; commit with `laiaskills commit`.
+        staged; commit with `laiaskills commit`. Asks before replacing another tool's copy or an edited copy.
         """
     )
 
@@ -30,6 +30,9 @@ struct AddCommand: ParsableCommand {
     @Flag(name: .customLong("no-install"), help: "Only update skills.json; don't install.")
     var noInstall = false
 
+    @Flag(help: "Don't ask before replacing copies.")
+    var yes = false
+
     func run() throws {
         let spec = try SourceSpec(source)
         let repo = try options.repository()
@@ -42,11 +45,18 @@ struct AddCommand: ParsableCommand {
             throw CommandError("`\(conflicting)` is reserved as another skill’s installAs in skills.json")
         }
 
+        if path != nil, requested.count != 1 { throw ValidationError("--path needs exactly one skill (--skill or owner/repo@skill).") }
+
+        // Ask before touching the repo when the names are known, so that a no leaves it as it was.
+        let installer = Installer(repo: repo, environment: .current)
+        var replaced = noInstall ? [] : installer.replacedCopies(adding: requested.map { $0.lowercased() }, from: spec.submodulePath)
+        try approveReplacing(replaced, ui, yes: yes)
+
+        let isNewSource = try !Submodules.load(repo: repo.root).contains { $0.path == spec.submodulePath }
         let tag = try Adder.addSource(spec, repo: repo.root, shallow: shallow)
         let available = Adder.skills(in: spec.submodulePath, repo: repo.root)
         guard !available.isEmpty else { throw EditError.noSkills(spec.submodulePath) }
 
-        if path != nil, requested.count != 1 { throw ValidationError("--path needs exactly one skill (--skill or owner/repo@skill).") }
         let chosen: [(name: String, path: String)]
         if let path, let name = requested.first {
             guard let match = Adder.find(name, at: path, in: available) else {
@@ -65,12 +75,21 @@ struct AddCommand: ParsableCommand {
             let labels = available.map { "\($0.name)  (\($0.path))" }
             let picked = ui.choose("Which skills from \(spec.owner)/\(spec.repository)?", options: labels)
             chosen = picked.compactMap { label in labels.firstIndex(of: label).map { available[$0] } }
+            do {
+                guard !chosen.isEmpty else { throw CommandError("No skills chosen.") }
+                if !noInstall {
+                    replaced = installer.replacedCopies(adding: chosen.map { $0.name.lowercased() }, from: spec.submodulePath)
+                    try approveReplacing(replaced, ui, yes: yes)
+                }
+            } catch {
+                if isNewSource { try SourceEditor.undoAddSource(spec.submodulePath, repo: repo.root) }
+                throw error
+            }
         } else {
             throw ValidationError("Pass --skill. Available: \(available.map(\.name).joined(separator: ", "))")
         }
-        guard !chosen.isEmpty else { throw CommandError("No skills chosen.") }
         let names = try addChosen(chosen, available: available, spec: spec, tag: tag, explicitPath: path,
-                                  install: !noInstall, options: options, repo: repo)
+                                  install: !noInstall, replacing: replaced, options: options, repo: repo)
 
         if options.json {
             return try printJSON(["source": spec.submodulePath, "tag": tag ?? "", "skills": names.joined(separator: ",")])
@@ -82,9 +101,10 @@ struct AddCommand: ParsableCommand {
 }
 
 /// Writes the skills.json entries for skills chosen from a source `Adder.addSource` has added, records the
-/// pending change, and installs them. Shared by `add` and `browse`. Returns the lowercased names.
+/// pending change, and installs them. Shared by `add` and `browse`, which ask first: `replacing` names the
+/// copies they got approval to replace. Returns the lowercased names.
 func addChosen(_ chosen: [(name: String, path: String)], available: [(name: String, path: String)],
-               spec: SourceSpec, tag: String?, explicitPath: String?, install: Bool,
+               spec: SourceSpec, tag: String?, explicitPath: String?, install: Bool, replacing: [String],
                options: GlobalOptions, repo: Repository) throws -> [String] {
     let names = chosen.map { $0.name.lowercased() }
     var entries = Adder.entries(for: chosen, all: available, source: spec.submodulePath)
@@ -100,7 +120,7 @@ func addChosen(_ chosen: [(name: String, path: String)], available: [(name: Stri
         let context = try Context(options)
         var installer = Installer(repo: context.repo, environment: context.environment)
         for skill in try select(names, from: context.skills) {
-            try installer.install(skill)
+            try installer.install(skill, allowForeignMigration: replacing.contains(skill.name))
         }
     }
     return names
