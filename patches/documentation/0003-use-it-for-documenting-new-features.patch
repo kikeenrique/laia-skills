@@ -1,0 +1,15 @@
+Reason: use it for documenting new features
+Date: 2026-12-22
+
+diff --git a/SKILL.md b/SKILL.md
+index d8750d3..3e1368c 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: documentation
+-description: Write or update engineering deliverables such as project READMEs, HTTP API endpoint documentation, operational runbooks, architecture documents and developer onboarding guides.
++description: Write or update a project's documentation. Use when a new or changed feature, command or option needs documenting, and for READMEs, HTTP API endpoint documentation, operational runbooks, architecture documents and developer onboarding guides.
+ ---
+ 
+ # Technical Documentation
