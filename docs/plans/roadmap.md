@@ -9,11 +9,10 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Try the `add` and `browse` menus once in a terminal | human owner | Driven in a simulated terminal on 2026-12-23, Ctrl-C included; no person has tried them. |
-| 2 | Repeat the documentation skill checks with Codex | tool + owner | Its four misses of 2026-12-20 stand, and the descriptions changed on 2026-12-22. Needs Codex quota. |
-| 3 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
-| 4 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
-| 5 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-23: mise v2026.12.15, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
+| 1 | Repeat the documentation skill checks with Codex | tool + owner | Its four misses of 2026-12-20 stand, and the descriptions changed on 2026-12-22. Needs Codex quota. |
+| 2 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
+| 3 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
+| 4 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-23: mise v2026.12.15, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 
 ### Known, not planned
 
@@ -101,7 +100,7 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-23 | **Detailed design corrected.** The folder tree, skill lookup, status table, ownership and `browse` sections match the code again, global instructions are described, and counts that kept changing are gone. |
 | 2026-12-23 | **Documentation skills work together.** Patches for the three findings D1 to D3 in [prompt-audit.md](prompt-audit.md). With Claude (Opus 5.6), one session each: the five selection cases verified; asked to update the 892-word README project for `verify-skills`, it loaded `documentation` and `documentation-writer` (README 924 words, guide 620); asked to audit and fix it, it loaded all three (README 931, reference page 765). The audit-and-fix request was not tried before the patch. |
 | 2026-12-23 | **An added source is found in any letter case.** `add ACME/tools` and `import --apply` use a source already added as `acme/tools` instead of stopping (macOS), and `browse` adds under the existing folder name. |
-| 2026-12-23 | **`add` and `browse` menus driven in a simulated terminal**, in a throwaway clone: choosing nothing, refusing and accepting a replacement, marking and confirming in `browse`, and quitting. All as designed except Ctrl-C in `add`, fixed the same day. A person has not tried them yet. |
+| 2026-12-23 | **`add` and `browse` menus driven in a simulated terminal**, in a throwaway clone: choosing nothing, refusing and accepting a replacement, marking and confirming in `browse`, and quitting. All as designed except Ctrl-C in `add`, fixed the same day. The owner then tried both in a real terminal. |
 | 2026-12-23 | **Ctrl-C in a menu cleans up.** `add` takes the new source out again and `browse` deletes its download at once (`ExitCleanup`, run by `atexit`). Three tests press Ctrl-C on a pseudo-terminal. Ctrl-C while git is still cloning cleans up nothing, as before. |
 
 ## Skill discovery check (2026-12-20)
