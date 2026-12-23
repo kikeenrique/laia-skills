@@ -200,7 +200,8 @@ struct BrowseSession {
         let context = try Context(options)
         PreviewClone.cleanLeftovers(repo: context.repo.root)
         let (target, named) = try await resolve(argument, context)
-        defer { target.preview?.remove() }
+        let cleanup = ExitCleanup.atExit.register { target.preview?.remove() }
+        defer { cleanup.finish() }
 
         let installer = Installer(repo: context.repo, environment: context.environment)
         let rows = Browser.rows(under: target.checkout, source: target.path, skills: context.skills,

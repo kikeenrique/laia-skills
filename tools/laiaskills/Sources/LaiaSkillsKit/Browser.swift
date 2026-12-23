@@ -168,8 +168,8 @@ public struct PreviewClone: Sendable {
         }
     }
 
-    /// Deletes clones left by runs that ended without cleaning up (a crash or Ctrl-C). Only folders older
-    /// than `age` go, so a browse running in another terminal keeps its clone.
+    /// Deletes clones left by runs that ended without cleaning up (a crash, or Ctrl-C while
+    /// cloning). Only folders older than `age` go, so a browse running in another terminal keeps its clone.
     public static func cleanLeftovers(repo: URL, olderThan age: TimeInterval = 3600, now: Date = Date()) {
         let root = Self.root(repo: repo)
         let entries = (try? FileManager.default.contentsOfDirectory(

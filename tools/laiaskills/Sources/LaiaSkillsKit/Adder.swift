@@ -65,8 +65,9 @@ public enum Adder {
     /// Adds the source (or reuses it) and runs `use` with its pinned tag. Resolve `spec` with
     /// `SourceSpec.matching` first: a source already added is only found under its exact path.
     /// A source this call added is taken out again when `use` ends without writing skills.json, whether it
-    /// failed or just had nothing to add. The error is always the original one; a failed undo only goes to `warn`.
-    public static func withSource<Value>(_ spec: SourceSpec, repo: URL, shallow: Bool, warn: (String) -> Void,
+    /// failed, just had nothing to add, or was left with Ctrl-C in a menu. The error is always the original one;
+    /// a failed undo only goes to `warn`.
+    public static func withSource<Value>(_ spec: SourceSpec, repo: URL, shallow: Bool, warn: @escaping (String) -> Void,
                                          _ use: (String?) throws -> Value) throws -> Value {
         let path = spec.submodulePath
         if try Submodules.load(repo: repo).contains(where: { $0.path == path }) {
@@ -81,16 +82,26 @@ public enum Adder {
 
         let manifest = repo.appendingPathComponent(Repository.manifestFile)
         let before = try Data(contentsOf: manifest)
-        defer {
-            if (try? Data(contentsOf: manifest)) == before {
-                do {
-                    try SourceEditor.undoAddSource(path, repo: repo, keepGitFolder: reused)
-                } catch {
-                    warn("Could not take \(path) out again: \(error)")
-                }
+        let undo = {
+            guard (try? Data(contentsOf: manifest)) == before else { return }
+            do {
+                try SourceEditor.undoAddSource(path, repo: repo, keepGitFolder: reused)
+            } catch {
+                warn("Could not take \(path) out again: \(error)")
             }
         }
-        return try use(try addSource(spec, repo: repo, shallow: shallow))
+        let tag: String?
+        do {
+            tag = try addSource(spec, repo: repo, shallow: shallow)
+        } catch {
+            undo()
+            throw error
+        }
+        // Not registered earlier: git outlives a Ctrl-C (it has its own process group), and an undo at exit
+        // would delete the folders it is still writing.
+        let cleanup = ExitCleanup.atExit.register(undo)
+        defer { cleanup.finish() }
+        return try use(tag)
     }
 
     /// Stops unless the git folder an earlier `remove` left can serve `spec` without losing anything.

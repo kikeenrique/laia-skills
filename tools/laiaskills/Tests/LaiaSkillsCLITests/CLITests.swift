@@ -471,11 +471,17 @@ func laiaskills(_ setup: SkillsRepoFixture, _ arguments: String...) throws -> Ru
 
 /// Same, with extra environment variables (e.g. a catalog fixture).
 func laiaskills(_ setup: SkillsRepoFixture, environment: [String: String], _ arguments: [String]) throws -> Run {
-    let variables = (["HOME": setup.home.path].merging(environment) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+    let command = isolatedEnvironment(setup, environment) + [binary.path] + arguments + ["--repo", setup.repo.path]
+    let result = try Shell.run(command, in: setup.repo)
+    return Run(status: result.status, stdout: result.stdout, stderr: result.stderr)
+}
+
+/// The arguments for `env` that give a command the fixture's home, plus `extra` variables.
+func isolatedEnvironment(_ setup: SkillsRepoFixture, _ extra: [String: String] = [:]) -> [String] {
+    let variables = (["HOME": setup.home.path].merging(extra) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
     // A fake HOME alone cannot isolate agent directories set explicitly in the parent session.
     let unset = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "VIBE_HOME"].flatMap { ["-u", $0] }
-    let result = try Shell.run(unset + variables + [binary.path] + arguments + ["--repo", setup.repo.path], in: setup.repo)
-    return Run(status: result.status, stdout: result.stdout, stderr: result.stderr)
+    return unset + variables
 }
 
 /// A local `acme/gamma` repo with one skill, released as v2.0.0. Returns its URL.
