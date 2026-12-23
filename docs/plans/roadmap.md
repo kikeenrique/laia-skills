@@ -9,13 +9,18 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Verify OpenCode instruction loading | human owner + tool | Blocked on a model the plan allows. On 2026-12-22 the configured Mistral model was refused by the subscription, and `ollama-cloud/gpt-oss:120b` asked for credits (402). Then run `mise run laiaskills verify-instructions opencode`. |
+| 1 | Try the `add` and `browse` menus once in a terminal | human owner | Driven in a simulated terminal on 2026-12-23, Ctrl-C included; no person has tried them. |
 | 2 | Repeat the documentation skill checks with Codex | tool + owner | Its four misses of 2026-12-20 stand, and the descriptions changed on 2026-12-22. Needs Codex quota. |
 | 3 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
 | 4 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
 | 5 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-23: mise v2026.12.15, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
-| 6 | Try the `add` and `browse` menus once in a terminal | human owner | Driven in a simulated terminal on 2026-12-23, Ctrl-C included; no person has tried them. |
-| 7 | Ctrl-C in a menu hangs on Linux | tool + owner | The cleanup finishes, but the process does not end: Noora calls `exit(0)` in its signal handler, and glibc waits for the stdin lock that Noora's `getchar` holds (lldb backtrace, 2026-12-23). It also happens in menus without a cleanup. Belongs in Noora; a report there is public and needs the owner's OK. macOS is fine. |
+
+### Known, not planned
+
+Taken off the list by the owner on 2026-12-23.
+
+- **OpenCode instruction loading is unconfirmed.** On 2026-12-22 the configured Mistral model was refused by the subscription, and `ollama-cloud/gpt-oss:120b` asked for credits (402). With a usable model, `mise run laiaskills verify-instructions opencode` checks it.
+- **Ctrl-C in a menu hangs on Linux.** The cleanup finishes, but the process does not end: Noora calls `exit(0)` in its signal handler, and glibc waits for the stdin lock that Noora's `getchar` holds (lldb backtrace, 2026-12-23). It also happens in menus without a cleanup. macOS is fine.
 
 ## Done
 
