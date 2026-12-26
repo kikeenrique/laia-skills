@@ -440,9 +440,9 @@ no-GitHub-API rule (5.7) and Codeberg. So `browse` makes a throwaway clone that 
   from `git ls-tree` (mode `100755`) without downloading the files. Rows show the version as
   `v1.2.0 (preview)`.
 - **Lifetime:** deleted when `browse` exits, including on errors, along with `tmp/laiaskills-browse/`
-  once it is empty. Whatever a crash or Ctrl-C leaves behind is deleted by a later `browse` once it is
-  more than an hour old (so a browse running in another terminal keeps its clone); no signal handler is
-  needed. Nothing is reused or cached, so there is no `--refresh` or `--clean`. Browsing an unadded repo
+  once it is empty. Whatever a crash leaves behind is deleted by a later `browse` once it is
+  more than an hour old (so a browse running in another terminal keeps its clone). Ctrl-C stops git and
+  deletes the clone (`Interruption`, `ExitCleanup`). Nothing is reused or cached, so there is no `--refresh` or `--clean`. Browsing an unadded repo
   again re-clones it, which takes a few seconds. `add` clones the submodule normally and never reuses
   the preview.
 - **Letter case:** `owner/repo` is stored as the host spells it today (AGENTS.md rule). For GitHub,
