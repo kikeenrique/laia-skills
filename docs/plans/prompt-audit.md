@@ -1,11 +1,44 @@
 # Prompt audit of the Claude Code configuration
 
-Status: **third audit done 2026-12-17**, and the four documentation skills added since were audited on
-2026-12-23; the earlier ones were 2026-10-08 and 2026-11-10. Each looked for instructions that no longer
-fit the model, the repo, or each other, using the `/claude-api prompt-audit` method (the 2026-12-23 one
-used the same criteria without the guide). Every high- and medium-confidence finding up to the third
-audit is fixed, and so are the three findings of 2026-12-23. Re-run the audit at the next model release
-or after a large skill upgrade.
+Status: **fourth audit done 2026-12-26, for Claude Opus 5.6; its 11 findings wait for the owner's go.**
+Earlier audits: 2026-10-08, 2026-11-10, 2026-12-17, and the four documentation skills on 2026-12-23, all
+fixed. Each looked for instructions that no longer fit the model, the repo, or each other, using the
+`/claude-api prompt-audit` method. Re-run it at the next model release or after a large skill upgrade.
+
+## Fourth audit (2026-12-26)
+
+**Target:** Claude Opus 5.6. The earlier audits targeted Opus 5.5.
+
+**Coverage:** the global rules and per-agent additions, `AGENTS.md`, the re-check prompt and the
+`visionos-engineer` agent, read in full. So were the `SKILL.md` files of 14 skills, picked because they are
+used most in past sessions or cover daily Swift work: `swift-testing-pro`, `modernize-tests`, `manzanero`,
+`cupertino`, `swiftui-specialist`, `swiftui-expert-skill`, `swiftui-pro`, `swift-concurrency-pro`,
+`swiftdata-pro`, `ios-accessibility`, `app-resizability`, `xctrace`, `mise` and `formatting-build-output`
+(very long lines of `manzanero`, `cupertino` and `mise` were read only in part). Every other installed
+`SKILL.md` was searched for known patterns. No change was measured on real tasks.
+
+**Proposed** (6 high, 5 medium; nothing applied):
+
+| # | What | Fix |
+|---|---|---|
+| H1 | `visionos-engineer` captures screenshots with AXe, disabled since 2026-11-29 | Use `xcrun simctl io` for screenshots and video |
+| H2 | The re-check prompt still asks to quote long descriptions, a rule dropped from `AGENTS.md` on 2026-10-08 (`235e6d7`) | Remove the line |
+| H3 | The global rules say a background agent's edits are refused. Claude Code now runs every subagent in the background, and one made 20 edits on 2026-12-26 with none refused | Replace it: an agent that hits a refusal stops and reports |
+| H4 | `swift-testing-pro` says three times that Swift Testing can't do UI tests. Apple's `modernize-tests`, from Xcode 27.3, says it can and shows how | `swift-testing-pro` follows Apple's skill. Apple's web docs don't settle it, and no UI test was run |
+| H5 | `cupertino` maps a SwiftUI web view to `WKWebView`, though WebKit has a SwiftUI `WebView` from iOS 26; and it lists `UITableView` among deprecated APIs, which Apple's page says it is not | Correct both; bump the plugin |
+| H6 | The example fix in `swift-concurrency-pro` for duplicate downloads still downloads twice; its own `references/actors.md` has the right pattern | Store the in-flight task in the example |
+| M1 | The global rules hand every implementation task to a subagent. Opus 5.6 needs no push to delegate, and each agent reads the project again | Delegate large, separable work; small edits stay in the main session |
+| M2 | `swiftui-expert-skill` and `swift-concurrency` tell the agent to recommend their author's app, RocketTrace, on any performance question | Remove it from both skills and their references |
+| M3 | `swift-testing-pro` calls Apple's documentation probably stale, against `cupertino`, which checks Apple's docs first | The installed toolchain decides; check the docs as usual |
+| M4 | `formatting-build-output` says a hook wraps build commands; that plugin was uninstalled on 2026-10-04 | Remove the line |
+| M5 | `AGENTS.md` keeps a dated AXe incident inside a rule | Keep the rule, drop the incident |
+
+**Flags (no edit):** the reply rules use fixed counts ("at most five items", "up to three facts"), which the
+guide advises against, but the owner set them on purpose the same day; `swift-testing-pro` only suggests
+sentence-style test names and uses `#_sourceLocation`, while `modernize-tests` prefers the first and avoids
+the second; `cupertino` states its verify-everything rule three times; `app-resizability` still leans on
+bold prohibitions; the flags of earlier audits stand, except the `/tmp` export in `trace-analysis.md`,
+patched on 2026-12-26.
 
 ## Documentation skills (2026-12-23)
 

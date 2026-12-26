@@ -9,10 +9,9 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Repeat the documentation skill checks with Codex | tool + owner | Its four misses of 2026-12-20 stand, and the descriptions changed on 2026-12-22. Needs Codex quota. |
-| 2 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
-| 3 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Starting point, keep-list, and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-17 |
-| 4 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-23: mise v2026.12.15, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
+| 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
+| 2 | Apply the fourth prompt audit | owner, then tool | 11 findings of 2026-12-26 for Claude Opus 5.6, in [prompt-audit.md](prompt-audit.md). Nothing applied yet. |
+| 3 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-23: mise v2026.12.15, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 
 ### Known, not planned
 
@@ -102,6 +101,8 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-23 | **An added source is found in any letter case.** `add ACME/tools` and `import --apply` use a source already added as `acme/tools` instead of stopping (macOS), and `browse` adds under the existing folder name. |
 | 2026-12-23 | **`add` and `browse` menus driven in a simulated terminal**, in a throwaway clone: choosing nothing, refusing and accepting a replacement, marking and confirming in `browse`, and quitting. All as designed except Ctrl-C in `add`, fixed the same day. The owner then tried both in a real terminal. |
 | 2026-12-23 | **Ctrl-C in a menu cleans up.** `add` takes the new source out again and `browse` deletes its download at once (`ExitCleanup`, run by `atexit`). Three tests press Ctrl-C on a pseudo-terminal. Ctrl-C while git is still cloning cleans up nothing, as before. |
+| 2026-12-26 | **Documentation skills checked with Codex again**, one trial per case. Of five requests that should load a skill, `swift-docc` loaded alone, the README request loaded `documentation` with `documentation-writer`, and the runbook, guide and CLI audit requests loaded nothing. No request loaded a skill by mistake; two controls were inconclusive. On 2026-12-20 four such requests all missed. Claude Code verified the same cases on 2026-12-22 and 2026-12-23. |
+| 2026-12-26 | **`swiftui-expert-skill` uses the installed `xctrace` skill** instead of exporting Xcode's skills to `/tmp` (patch 0006). |
 
 ## Skill discovery check (2026-12-20)
 
