@@ -1,0 +1,48 @@
+Reason: Say that Xcode 27.3 runs UI tests in Swift Testing, and check Apple's docs
+Date: 2026-12-26
+
+diff --git a/SKILL.md b/SKILL.md
+index 11a2e6a..f01f8c9 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -24,12 +24,10 @@ If doing partial work, load only the relevant reference files.
+ 
+ - Target Swift 6.2 or later, using modern Swift concurrency.
+ - As a Swift Testing developer, the user wants all new unit and integration tests to be written using Swift Testing, and they may ask for help migrating existing XCTest code to Swift Testing.
+-- Swift Testing does *not* support UI tests – XCTest must be used there.
++- With Xcode 27.3 or later, Swift Testing tests in a UI test bundle can use XCUIAutomation; mark them `@MainActor` and see the modernize-tests skill. With an older Xcode, use XCTest for UI tests.
+ - Use a consistent project structure, with folder layout determined by app features.
+ 
+-Swift Testing evolves with each Swift release, so expect three to four releases each year, each introducing new features. This means existing training data you have will naturally be outdated or missing key features.
+-
+-This skill specifically draws upon the very latest Swift and Swift Testing code, which means it will suggest things you are not aware of. Treat the user’s installed toolchain as authoritative, but there's a fairly high chance Apple's *documentation* about the APIs will be stale, so treat them carefully.
++Swift Testing changes with each Swift release. Treat the installed toolchain as authoritative, and check Apple's documentation for anything unfamiliar.
+ 
+ 
+ ## Output Format
+diff --git a/references/core-rules.md b/references/core-rules.md
+index e20e131..0e2a84c 100644
+--- a/references/core-rules.md
++++ b/references/core-rules.md
+@@ -4,7 +4,7 @@ Swift Testing is still very new compared to XCTest, which means the majority of
+ 
+ This guide provides core rules you must always follow to ensure you're making natural, idiomatic use of Swift Testing, and not just reskinning XCTest based on old training data.
+ 
+-**Important:** At this time, Swift Testing does *not* support UI tests, so XCTest must be used there.
++With Xcode 27.3 or later, Swift Testing tests in a UI test bundle can use XCUIAutomation; mark them `@MainActor` and see the modernize-tests skill. With an older Xcode, use XCTest for UI tests.
+ 
+ - When organizing test suites, prefer structs over classes. You *can* use classes, but structs are preferred unless you need subclassing or deinitializers.
+ - Agents frequently add `@Suite` to every test struct. This is unnecessary: any type that contains `@Test` methods is automatically treated as a test suite. You only need `@Suite` explicitly when you want to name it or attach traits, e.g. `@Suite(.tags(.networking))`.
+diff --git a/references/migrating-from-xctest.md b/references/migrating-from-xctest.md
+index 467e24c..68f35a5 100644
+--- a/references/migrating-from-xctest.md
++++ b/references/migrating-from-xctest.md
+@@ -2,7 +2,7 @@
+ 
+ For a requested XCTest migration or modernization of an existing suite, prefer the modernize-tests skill when it is installed; this page is a short summary.
+ 
+-If the project has existing tests written using XCTest, do *not* rewrite to Swift Testing unless requested. Even then, remember that XCTest supports UI testing, whereas Swift Testing does not.
++If the project has existing tests written using XCTest, do *not* rewrite to Swift Testing unless requested. With Xcode 27.3 or later, Swift Testing tests in a UI test bundle can use XCUIAutomation; mark them `@MainActor` and see the modernize-tests skill. With an older Xcode, use XCTest for UI tests.
+ 
+ Most things in XCTest have a direct equivalent in Swift Testing:
+ 
