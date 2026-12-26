@@ -68,7 +68,7 @@ Users describe things by appearance, by UIKit muscle memory, or with typos. Cupe
 | modal / popup | `.sheet`, `.fullScreenCover` | `present(_:animated:)` | `NSWindow.beginSheet` |
 | switch / toggle | `Toggle` | `UISwitch` | `NSSwitch` |
 | stepper | `Stepper` | `UIStepper` | `NSStepper` |
-| web view | `WKWebView` (WebKit) | `WKWebView` | `WKWebView` |
+| web view | `WebView` (WebKit, iOS 26+); `WKWebView` before that | `WKWebView` | `WKWebView` |
 | glass / translucent material (iOS 26+) | `glassEffect(_:in:)`, `GlassEffectContainer` | `UIGlassEffect` | `NSGlassEffectView` |
 
 When you translate, **tell the user**: "Searching for `searchable` (SwiftUI equivalent of search bar)."
@@ -121,7 +121,6 @@ Apple keeps deprecated symbols indexed. Lead with the current canonical:
 
 - `UIWebView` is deprecated → recommend `WKWebView`
 - `UISearchDisplayController` is deprecated → recommend `UISearchController`
-- `UITableView` for new code → recommend `UICollectionView` or SwiftUI `List`
 
 When you mention a deprecated symbol in your answer, flag it.
 
