@@ -1,0 +1,22 @@
+Reason: Use the installed xctrace skill instead of exporting to /tmp
+Date: 2026-12-26
+
+diff --git a/references/trace-analysis.md b/references/trace-analysis.md
+index de82e69..20ea630 100644
+--- a/references/trace-analysis.md
++++ b/references/trace-analysis.md
+@@ -55,12 +55,8 @@ everything.
+ | Which hangs happened, and what was the main thread doing? | `xctrace triage`, then `xctrace show` |
+ | Hitches, SwiftUI updates, cause graph, log or signpost windows | `analyze_trace.py` |
+ 
+-For Apple's full guidance, export its `xctrace` skill and read
+-`xctrace/references/`:
+-
+-```bash
+-xcrun mcpbridge run-agent skills export --output-dir /tmp/xcode-skills
+-```
++For Apple's full guidance, use the installed `xctrace` skill and its
++`references/`.
+ 
+ ### Hang triage with `xctrace`
+ 
