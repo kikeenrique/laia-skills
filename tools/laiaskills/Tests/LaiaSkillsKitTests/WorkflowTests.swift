@@ -185,18 +185,20 @@ import LaiaSkillsTestSupport
         }
     }
 
-    @Test func keepsSkillEditsAndRevertsEverythingElse() throws {
+    @Test func stagesSkillEditsAndKeepsEverythingElse() throws {
         let plugin = try PluginFixture()
         let result = try plugin.recheck { repo in
             try "updated".write(to: repo.appendingPathComponent("first-party/alpha/skills/alpha/SKILL.md"), atomically: true, encoding: .utf8)
+            try FileManager.default.createDirectory(at: repo.appendingPathComponent("tmp"), withIntermediateDirectories: true)
+            try "scratch".write(to: repo.appendingPathComponent("tmp/notes.txt"), atomically: true, encoding: .utf8)
             try "stray".write(to: repo.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
             try "stray".write(to: repo.appendingPathComponent("skills.json"), atomically: true, encoding: .utf8)
         }
         #expect(result.outcome == .changed)
         #expect(result.changed == ["first-party/alpha/skills/alpha/SKILL.md"])
-        #expect(result.reverted == ["README.md", "skills.json"])
-        #expect(!FileManager.default.fileExists(atPath: plugin.setup.repo.appendingPathComponent("README.md").path))
-        #expect(try String(contentsOf: plugin.setup.repo.appendingPathComponent("skills.json"), encoding: .utf8).contains("alpha"))
+        #expect(result.outside == ["README.md", "skills.json"])
+        for file in result.outside { #expect(try plugin.setup.fixture.read("repo/\(file)") == "stray") }
+        #expect(!(try Git(plugin.setup.repo).run("diff", "--cached", "--name-only").contains("skills.json")))
     }
 
     @Test func reportsUnchangedAndFailsOnValidation() throws {

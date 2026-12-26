@@ -23,7 +23,7 @@ Read `AGENTS.md` first and follow its conventions.
 4. If nothing needs to change, change nothing.
 
 Rules:
-- Only edit files under `{{skillsPath}}/`. Changes anywhere else are reverted automatically.
+- Only edit files under `{{skillsPath}}/`. Changes anywhere else are reported and hold up the commit.
 - Don't create scratch or notes files anywhere; keep working notes in your reply.
 - Do not run git commands that change anything (no add, commit, checkout, reset, push).
 - Do not edit `plugin.json` or `marketplace.json`; the plugin version is bumped automatically.

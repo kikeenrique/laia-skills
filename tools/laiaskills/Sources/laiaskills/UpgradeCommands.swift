@@ -10,8 +10,10 @@ struct UpgradeCommand: ParsableCommand {
         TARGETS are skill names or submodule paths; with none, every outdated source is upgraded. Pinned \
         releases move to the newest release; untagged pins to the branch head. When a first-party plugin's \
         upstream/ pin moves, an AI agent (tools/config/recheck.json) re-checks the skill; only files under \
-        first-party/<plugin>/skills/ may change, and the skill validator must pass. Changes are staged; \
-        commit with `laiaskills commit` or --commit. Nothing is ever pushed.
+        first-party/<plugin>/skills/ are staged, other files changed meanwhile are kept and listed, and the \
+        skill validator must pass. Commit with `laiaskills commit` or --commit. Nothing is ever pushed.
+
+        Everything outside tmp/ must be committed before an upgrade starts.
         """
     )
 
@@ -49,10 +51,17 @@ struct UpgradeCommand: ParsableCommand {
             if !plan.log.isEmpty { ui.line(plan.log.prefix(15).map { "    \($0)" }.joined(separator: "\n")) }
             if let diff = plan.diffSummary { ui.line("    \(diff)") }
         }
+        let uncommitted = try Rechecker.uncommitted(repo: context.repo.root)
+        guard uncommitted.isEmpty else {
+            let staged = !PendingChanges.load(repo: context.repo.root).changes.isEmpty
+            throw CommandError("Not started: commit these changes first, then upgrade again: \(Self.list(uncommitted))."
+                + (staged ? " `laiaskills commit` commits the ones laiaskills staged." : ""))
+        }
         guard try approve(ui, "Upgrade \(plans.count) source\(plans.count == 1 ? "" : "s")?", yes: yes) else { throw ExitCode(1) }
 
         var problems: [String] = []
         var conflicted: [String] = []
+        var outside: [String] = []
         for plan in plans {
             try Upgrader.apply(plan, repo: context.repo.root)
 
@@ -85,9 +94,7 @@ struct UpgradeCommand: ParsableCommand {
                     ui.info("Re-checking \(plan.plugin!) against \(plan.upstreamName) \(plan.toLabel) with \(config.agent)…")
                     let result = try Rechecker.run(plan: plan, repo: context.repo.root, config: config)
                     recheck = result.outcome
-                    if !result.reverted.isEmpty {
-                        problems.append("put back changes outside the skill: \(result.reverted.joined(separator: ", "))")
-                    }
+                    outside += result.outside
                     ui.info(result.changed.isEmpty ? "No skill changes needed." : "Updated \(result.changed.count) skill files (staged).")
                 }
             }
@@ -98,6 +105,10 @@ struct UpgradeCommand: ParsableCommand {
                 repo: context.repo.root
             )
         }
+        if !outside.isEmpty {
+            problems.append("changed outside the skill during the re-check, by the agent or someone else, and kept: "
+                + outside.joined(separator: ", "))
+        }
         ui.warning(problems)
         if !conflicted.isEmpty {
             throw CommandError("""
@@ -107,11 +118,19 @@ struct UpgradeCommand: ParsableCommand {
                 """)
         }
 
-        if commit || (!yes && ui.isInteractive && ui.confirm("Commit now?", default: false)) {
+        if commit, !outside.isEmpty {
+            throw CommandError("Upgraded and staged, but not committed: undo what you don't want of the changes above, "
+                + "then run `laiaskills commit`.")
+        }
+        if commit || (outside.isEmpty && !yes && ui.isInteractive && ui.confirm("Commit now?", default: false)) {
             try CommitCommand.commitPending(options: options, ui: ui, yes: yes, bump: nil)
         } else {
             ui.success("Upgraded and staged. Review with `git diff --cached`, then run `laiaskills commit`.")
         }
+    }
+
+    private static func list(_ paths: [String]) -> String {
+        paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? " and \(paths.count - 5) more" : "")
     }
 }
 

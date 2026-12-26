@@ -44,10 +44,12 @@ mise run laiaskills upgrade xctrace    # all skills from xctrace's source
 **Changes:** this machine, and files in the repo, staged for `commit`. It shows what is new and asks
 first.
 
+- **It starts only when everything in the repo is committed**, except `tmp/`. Otherwise it lists what to
+  commit first.
 - **It replaces installed copies you edited.** Save your edits with [`patch`](#patch) first.
 - **It can start a paid agent session.** When a skill written here follows a project with a new version,
-  Claude Code updates the skill. `--no-agent` skips this. Commit your own edits to the skill first, or
-  the upgrade stops halfway. To upgrade only one, give its path: `first-party/mise/upstream`.
+  Claude Code updates the skill. `--no-agent` skips this. If other files change while it works, the
+  upgrade keeps and lists them. To upgrade only one, give its path: `first-party/mise/upstream`.
 - **A patch may no longer fit.** The upgrade ends with an error and that skill keeps its old copy. Fix
   or delete the patch in `patches/<skill>/`, then run `sync` and `commit`.
 

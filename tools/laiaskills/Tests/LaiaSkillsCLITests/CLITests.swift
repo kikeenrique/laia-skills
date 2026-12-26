@@ -377,7 +377,7 @@ import Testing
 
     // MARK: First-party re-check
 
-    @Test func upgradeRunsTheAgentKeepsOnlySkillEditsAndCommitsThePlugin() throws {
+    @Test func upgradeRunsTheAgentAndCommitsThePlugin() throws {
         let setup = try SkillsRepoFixture()
         try addFirstPartyUpstream(setup, validatorExit: 0)
         #expect(try laiaskills(setup, "sync", "--yes").status == 0)
@@ -385,12 +385,46 @@ import Testing
         let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
         #expect(upgrade.status == 0, "\(upgrade.stderr)")
         #expect(try setup.fixture.read("prompt.txt").contains("against origin-beta v1.1.0"))
-        #expect(!setup.fixture.exists("repo/STRAY.md"))
 
         #expect(try lastSubject(setup) == "docs(alpha): refresh guidance for origin-beta v1.1.0")
         #expect(try setup.fixture.read("repo/first-party/alpha/.claude-plugin/plugin.json").contains(#""version": "0.1.1""#))
         // First-party skills install from HEAD, so the committed edit reaches the hub.
         #expect(try setup.fixture.read("home/.agents/skills/alpha/SKILL.md").contains("updated by agent"))
+    }
+
+    @Test func upgradeKeepsEditsMadeMeanwhileAndDoesNotCommit() throws {
+        let setup = try SkillsRepoFixture()
+        try addFirstPartyUpstream(setup, validatorExit: 0, stray: true)
+        let head = try setup.fixture.git("rev-parse", "HEAD", in: "repo")
+
+        let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
+        #expect(upgrade.status != 0)
+        #expect(upgrade.stderr.contains("not committed"))
+        #expect((upgrade.stdout + upgrade.stderr).contains("STRAY.md"))
+        #expect(try setup.fixture.read("repo/STRAY.md") == "stray\n")
+        #expect(try setup.fixture.git("rev-parse", "HEAD", in: "repo") == head)
+
+        #expect(try laiaskills(setup, "commit", "--yes").status == 0)
+        #expect(try lastSubject(setup) == "docs(alpha): refresh guidance for origin-beta v1.1.0")
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo") == "?? STRAY.md")
+    }
+
+    @Test func upgradeDoesNotStartWithUncommittedChanges() throws {
+        let setup = try SkillsRepoFixture()
+        try addFirstPartyUpstream(setup, validatorExit: 0)
+        try setup.fixture.write("repo/tmp/scratch.txt", "scratch")
+        try setup.fixture.write("repo/NOTES.md", "unsaved")
+
+        let refused = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes")
+        #expect(refused.status != 0)
+        #expect(refused.stderr.contains("NOTES.md") && !refused.stderr.contains("scratch.txt"))
+        #expect(!setup.fixture.exists("prompt.txt"))
+        #expect(try setup.fixture.git("status", "--porcelain", "--", "first-party", in: "repo").isEmpty)
+
+        try setup.fixture.git("add", "NOTES.md", in: "repo")
+        #expect(try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes").status != 0)
+        try setup.fixture.git("commit", "--quiet", "-m", "notes", in: "repo")
+        #expect(try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes").status == 0)
     }
 
     @Test func upgradeStopsWhenTheValidatorFails() throws {
@@ -520,8 +554,8 @@ let binary: URL = {
 
 /// Gives `alpha` an `upstream/` pin (origin-beta at v1.0.0), plugin manifests, a stub agent, and a stub
 /// validator exiting with `validatorExit`. The agent records its prompt in `prompt.txt` (outside the
-/// repo), edits the skill, and drops a stray file that must be reverted.
-func addFirstPartyUpstream(_ setup: SkillsRepoFixture, validatorExit: Int) throws {
+/// repo) and edits the skill; with `stray` it also writes a file outside the skill.
+func addFirstPartyUpstream(_ setup: SkillsRepoFixture, validatorExit: Int, stray: Bool = false) throws {
     let fixture = setup.fixture
     try fixture.write("repo/first-party/alpha/.claude-plugin/plugin.json", "{\n  \"name\": \"alpha\",\n  \"version\": \"0.1.0\"\n}\n")
     try fixture.write("repo/.claude-plugin/marketplace.json", #"{"plugins": [{"name": "alpha", "version": "0.1.0"}]}"#)
@@ -529,7 +563,7 @@ func addFirstPartyUpstream(_ setup: SkillsRepoFixture, validatorExit: Int) throw
     #!/bin/sh
     printf '%s' "$1" > "\(fixture.url("prompt.txt").path)"
     echo "updated by agent" >> first-party/alpha/skills/alpha/SKILL.md
-    echo stray > STRAY.md
+    \(stray ? "echo stray > STRAY.md" : "")
     """)
     try fixture.write("repo/tools/config/recheck.json", """
     {"agent": "stub", "commands": {"stub": ["sh", "\(agent.path)", "{prompt}"]}, "timeoutMinutes": 1}

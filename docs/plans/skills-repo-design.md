@@ -273,13 +273,17 @@ edits with `git commit -m "…" -- <paths>` so pending laiaskills operations sta
 the skill against the new release. `upgrade` automates that re-check by running an AI agent CLI
 non-interactively; the tool keeps control of git, validation, and committing.
 
+0. **Refuse to start** while anything outside `tmp/` is uncommitted, so unsaved work never mixes with the
+   upgrade.
 1. **Move the pin** to the new release tag and stage it.
 2. **Run the agent** from `tools/config/recheck.json` with the prompt template
    `tools/config/prompts/recheck.md`, filled with the plugin, old and new tag, and paths. The template
    asks the agent to re-check the skill against the new upstream release, update it where needed,
    follow `AGENTS.md`, and not touch git.
 3. **Guard the result:**
-   - Only files under `first-party/<plugin>/skills/` may change; anything else is reverted and reported.
+   - Only files under `first-party/<plugin>/skills/` are staged. Anything else that changed meanwhile is
+     listed and left as it is, because it may be a person's or another session's edit; `--commit` then
+     leaves the commit to `laiaskills commit`.
    - `tools/scripts/validate_skills.rb` must pass. If it fails, the run stops: the pin stays staged,
      the agent's edits stay in the working tree (unstaged) for inspection, and nothing is committed.
    - If the agent changed nothing, the commit body records that the skill was re-checked against the tag

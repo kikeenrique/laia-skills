@@ -17,8 +17,9 @@ public struct RecheckConfig: Codable, Sendable {
 
 public struct RecheckResult: Sendable {
     public let outcome: PendingChange.Recheck
-    /// Files the agent changed outside the allowed folder, which were put back.
-    public let reverted: [String]
+    /// Files outside the skill's folder and `tmp/` that changed while the agent ran. They are left as they are: they may be
+    /// a person's or another session's edits.
+    public let outside: [String]
     /// Skill files the agent changed (now staged).
     public let changed: [String]
 }
@@ -58,7 +59,7 @@ public enum Rechecker {
         runAgent: AgentRunner = { try Shell.runAttached($0, in: $1, timeoutMinutes: $2) },
         validate: Validator = skillValidator
     ) throws -> RecheckResult {
-        guard let plugin = plan.plugin else { return RecheckResult(outcome: .skipped, reverted: [], changed: []) }
+        guard let plugin = plan.plugin else { return RecheckResult(outcome: .skipped, outside: [], changed: []) }
         let skillsFolder = "first-party/\(plugin)/skills/"
         let git = Git(repo)
 
@@ -71,20 +72,15 @@ public enum Rechecker {
         let command = template.map { $0 == "{prompt}" ? prompt : $0 }
         let status = try runAgent(command, repo, config.timeoutMinutes)
 
-        // Put back anything the agent touched outside the plugin's skills folder.
         let touched = try dirtyPaths(git).subtracting(before)
-        var reverted: [String] = []
-        for path in touched.sorted() where !path.hasPrefix(skillsFolder) {
-            try revert(path, git: git, repo: repo)
-            reverted.append(path)
-        }
         guard status == 0 else { throw RecheckError.agentFailed(config.agent, status) }
 
         if let failure = try validate(repo) { throw RecheckError.validationFailed(failure) }
 
         let changed = touched.filter { $0.hasPrefix(skillsFolder) }.sorted()
         if !changed.isEmpty { try git.run("add", "--all", "--", skillsFolder) }
-        return RecheckResult(outcome: changed.isEmpty ? .unchanged : .changed, reverted: reverted, changed: changed)
+        return RecheckResult(outcome: changed.isEmpty ? .unchanged : .changed,
+                             outside: touched.filter { !$0.hasPrefix(skillsFolder) && !$0.hasPrefix("tmp/") }.sorted(), changed: changed)
     }
 
     static func renderPrompt(plan: UpgradePlan, plugin: String, repo: URL) throws -> String {
@@ -100,22 +96,17 @@ public enum Rechecker {
         return values.reduce(template) { $0.replacingOccurrences(of: "{{\($1.key)}}", with: $1.value) }
     }
 
+    /// What to commit before an upgrade starts, so that everything changed afterwards is the upgrade's or was
+    /// edited meanwhile. `tmp/` is scratch space, and edits inside a submodule don't mix with the upgrade.
+    public static func uncommitted(repo: URL) throws -> [String] {
+        try dirtyPaths(Git(repo), "--ignore-submodules=dirty").filter { !$0.hasPrefix("tmp/") }.sorted()
+    }
+
     /// Paths with staged, unstaged, or untracked changes.
-    static func dirtyPaths(_ git: Git) throws -> Set<String> {
-        let output = try git.data(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])
+    static func dirtyPaths(_ git: Git, _ options: String...) throws -> Set<String> {
+        let output = try git.data(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"] + options)
         return Set(String(decoding: output, as: UTF8.self).split(separator: "\0").compactMap { entry in
             entry.count > 3 ? String(entry.dropFirst(3)) : nil
         })
-    }
-
-    static func revert(_ path: String, git: Git, repo: URL) throws {
-        let submodules = try Submodules.load(repo: repo).map(\.path)
-        if submodules.contains(path) {
-            try git.run("submodule", "update", "--checkout", "--quiet", "--", path)
-        } else if git.attempt("ls-files", "--error-unmatch", "--", path) != nil {
-            try git.run("checkout", "--", path)
-        } else {
-            try FileManager.default.removeItem(at: repo.appendingPathComponent(path))
-        }
     }
 }
