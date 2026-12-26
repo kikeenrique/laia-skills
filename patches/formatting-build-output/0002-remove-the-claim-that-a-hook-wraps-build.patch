@@ -1,0 +1,13 @@
+Reason: Remove the claim that a hook wraps build commands
+Date: 2026-12-26
+
+diff --git a/SKILL.md b/SKILL.md
+index 0bd7714..3cbb830 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -123,5 +123,4 @@ failed_tests[2]{suite,test,file,line,message,duration}:
+ 
+ - **Always use `2>&1`** to capture stderr (compiler errors and warnings go to stderr)
+ - TOON format reduces tokens by 30-60% compared to raw xcodebuild output
+-- The pre-tool hook automatically wraps build commands when the plugin is installed
+ - Flaky test detection is automatic (no flag needed) — detects tests that both pass and fail
