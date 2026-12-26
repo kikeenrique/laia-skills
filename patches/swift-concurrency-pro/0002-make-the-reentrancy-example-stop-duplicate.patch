@@ -1,0 +1,26 @@
+Reason: Make the reentrancy example stop duplicate downloads
+Date: 2026-12-26
+
+diff --git a/SKILL.md b/SKILL.md
+index edd1d5e..9dae76b 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -70,10 +70,17 @@ actor Cache {
+ // After
+ actor Cache {
+     var items: [String: Data] = [:]
++    var inFlight: [String: Task<Data, Error>] = [:]
+ 
+     func fetch(_ key: String) async throws -> Data {
+         if let existing = items[key] { return existing }
+-        let data = try await download(key)
++        if let task = inFlight[key] { return try await task.value }
++
++        let task = Task { try await download(key) }
++        inFlight[key] = task
++        defer { inFlight[key] = nil }
++
++        let data = try await task.value
+         items[key] = data
+         return data
+     }
