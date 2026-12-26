@@ -1,6 +1,6 @@
 # Prompt audit of the Claude Code configuration
 
-Status: **fourth audit done 2026-12-26, for Claude Opus 5.6; its 11 findings wait for the owner's go.**
+Status: **fourth audit done 2026-12-26, for Claude Opus 5.6; its 11 findings are fixed.**
 Earlier audits: 2026-10-08, 2026-11-10, 2026-12-17, and the four documentation skills on 2026-12-23, all
 fixed. Each looked for instructions that no longer fit the model, the repo, or each other, using the
 `/claude-api prompt-audit` method. Re-run it at the next model release or after a large skill upgrade.
@@ -17,7 +17,7 @@ used most in past sessions or cover daily Swift work: `swift-testing-pro`, `mode
 (very long lines of `manzanero`, `cupertino` and `mise` were read only in part). Every other installed
 `SKILL.md` was searched for known patterns. No change was measured on real tasks.
 
-**Proposed** (6 high, 5 medium; nothing applied):
+**Fixed** (6 high, 5 medium), all applied on 2026-12-26 with the owner's go:
 
 | # | What | Fix |
 |---|---|---|
