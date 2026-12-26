@@ -90,13 +90,13 @@ mise-vscode-extensions/
 
 The `package_installed` + `package_install` pair is what identifies the repository as a package plugin; with only one it stays an ordinary vfox plugin, and adding `backend_install.lua` makes it a tool backend instead — package and tool-backend plugins must live in separate repositories.
 
-Contracts: `PackageInstalled` must report state without prompting or making changes, versions are opaque strings, and the plugin must not use `sudo`.
+Contracts: `PackageInstalled` must report state without prompting or making changes, versions are opaque strings, and the plugin must not use `sudo`. `PackageUpgrade` gets the same `ctx` as `PackageInstall`, with `ctx.update` always `true` (2026.12.19). Since 2026.12.17 package and settings plugin hooks also see the project's `[env]`.
 
 ## Bootstrap Settings Plugins
 
 Experimental (2026.11.8). A settings plugin applies `[bootstrap.settings.<name>]` (see [bootstrap.md](bootstrap.md)). `mise.plugin.toml` needs a `[bootstrap-settings]` table (same keys as `[package-manager]` except `supports_version_pins`, e.g. `requires = ["hyprctl"]`, `os = ["linux"]`), plus two hooks:
 
-- `hooks/settings_read.lua` — `PLUGIN:SettingsRead(ctx)` returns `{ values = { ["appearance.blur"] = false } }` for the dotted keys in `ctx.keys` it knows (omit unset keys). Called for status, dry runs, and around every write: no side effects or prompts.
+- `hooks/settings_read.lua` — `PLUGIN:SettingsRead(ctx)` returns `{ values = { ["appearance.blur"] = false } }` for the dotted keys in `ctx.keys` it knows (omit unset keys). Called for status, dry runs, and around every write: no side effects or prompts. `ctx.declared` (2026.12.19; unset on older mise) holds the config's value for each key, for plugins where the value says what to read.
 - `hooks/settings_write.lua` — `PLUGIN:SettingsWrite(ctx)` writes each of `ctx.changes` (`key`, `from`, `to`) and may return `{ follow_up = { "log out and back in" } }`. mise re-reads afterwards and fails if a key still differs.
 
 mise flattens the TOML section into dotted keys (lists stay one value); numbers compare by value, other types must match. Never run `sudo`, change only the keys in `ctx.changes`, and list every program the hooks run in `requires`.

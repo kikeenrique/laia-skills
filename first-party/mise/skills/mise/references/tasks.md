@@ -253,7 +253,16 @@ run = "npm test"
 
 `enable_tools = ["shellcheck"]` on a task (2026.12.10) runs it with only those tools of `[tools]` on `PATH` (plus its own `tools`, its matrix tools, and `mise run --tool`), and only they enter its cache key, so a new version of a tool the task does not use leaves its cached result valid. Name tools as `[tools]` does (`shellcheck` does not match `aqua:koalaman/shellcheck`; mise warns on a name that matches none), list a runtime another backend needs (`node` for `npm:prettier`), and keep the versions in another file than the one defining the task (a `conf.d` file, `.tool-versions`), because the defining file is part of the key. It does not apply to dependencies, and a tool reachable through shims or the inherited `PATH` can still run.
 
-`packages = { sqlite = "*" }` on a task (2026.12.15, experimental) gives it native libraries, and `mise run --flake <task>` runs it in a local Nix flake's dev shell; see Nix Tools, Flakes, And Native Libraries in [dev-tools.md](dev-tools.md).
+`mise_env = "test"` on a task (2026.12.17; comma-separate several, not a template) gives it the `env`, `vars`, and `tools` of `mise.test.toml` without passing `-E`. It replaces an environment selected with `-E`/`MISE_ENV`, does not reach dependencies, and does not apply tasks or `[settings]` from that file. Setting `MISE_ENV` in the task's `env` does not do this: the config files are already chosen by then.
+
+To keep tools that only global or system config declares out of a project's tasks, so a script that needs an undeclared tool fails for everyone alike (2026.12.16; the closest project config that sets it wins, daemons are not limited, no effect in global config):
+
+```toml
+[task_config]
+project_tools_only = true
+```
+
+`packages = { sqlite = "*" }` on a task (2026.12.15, experimental) gives it native libraries, and `mise run --flake <task>` runs it in a local Nix flake's dev shell (`[flake]` in `mise.toml` does so for every task, 2026.12.19); see Nix Tools, Flakes, And Native Libraries in [dev-tools.md](dev-tools.md).
 
 ## Retry, Shard, Matrix
 
@@ -285,7 +294,7 @@ Experimental (2026.12.10, `experimental = true`): `mise run --on <host> build` r
 - The host's mise (uploaded for the run unless the inventory host sets `install_mise` and friends) installs the project's tools there, honoring the lockfile, and runs `[deps]` providers from the sent files. Global-config tools are not available.
 - The shell environment is not sent, except variables named in `cache.env`; `[env]` and templates are rendered on the host; secrets and `pass_through_env` are not forwarded.
 - Freshness, the artifact cache, `skip_if`, and `confirm` are checked locally first, so an up-to-date or cached task opens no connection; a result from the host is not stored in the artifact cache. On a host with another OS or architecture mise warns once: the outputs that come back are the host's.
-- Refused before connecting: tasks with `raw`, `interactive`, `secrets`, `matrix`, `daemons`, or a `run` entry that starts tasks or `parallel` scripts (make them dependencies); global tasks or sources outside the project; a dependency given env (`depends = ["MODE=release build"]`); and `--raw`, `--secrets`, `--shell`, `--tool`, and the `--allow-*`/`--deny-*` flags. `--dry-run` connects to nothing.
+- Refused before connecting: tasks with `raw`, `interactive`, `secrets`, `matrix`, `daemons`, or a `run` entry that starts tasks or `parallel` scripts (make them dependencies); global tasks or sources outside the project; a dependency given env (`depends = ["MODE=release build"]`); and `--raw`, `--secrets`, `--shell`, `--tool`, `--flake` (or `MISE_FLAKE`), and the `--allow-*`/`--deny-*` flags. A project's `[flake]` shell is prepared on the host from the files sent. `--dry-run` connects to nothing.
 
 ## Daemons
 
@@ -373,7 +382,24 @@ In a linked worktree, `mise daemons start/stop/restart/status/logs` act on that 
 
 A daemon removed from config stays in `mise daemons ls` while pitchfork still knows it: stop it, run `mise daemons register`, then `pitchfork clean` (its data is kept).
 
-`mise run dev` starts and waits for the daemon, which keeps running after the task exits. A task with `daemons` and no `run` only starts them (`[tasks."db:start"] daemons = ["postgres", "redis"]`; `mise tasks validate` accepts it since 2026.12.10). Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
+Daemons that share keys can extend a template (2026.12.16), from the project, a parent, or global config. The daemon's keys replace the template's, while `env`, `ports`, and `options` merge by key; `extends`, `project`, `provider`, and `resource` are not allowed in a template. A container's `init` commands can use `{{ runtime }}`, `{{ container }}`, and `{{ image }}`:
+
+```toml
+[daemon_templates.registry]
+port = { auto = true, base = 5432 }
+proxy = false
+ready_cmd = "{{ runtime }} exec {{ container }} pg_isready -U postgres"
+
+[daemons.db]
+extends = "registry"
+image = "registry.example.com/team/db:3"
+```
+
+- `hooks = { on_ready = "mise run seed" }` passes through to pitchfork and runs each time the daemon becomes ready.
+- `proxy = "@"` (2026.12.17, pitchfork 2.39.0+) serves a daemon at its checkout's own address, with no daemon label in the hostname. `[daemons_settings] label = "billing"` (pitchfork 2.41.0+) in several projects puts their daemons under one hostname (`api.billing.localhost`).
+- Since 2026.12.16 `depends` may name a daemon inherited from a parent config, and a worktree inside the main checkout no longer inherits that checkout's daemons, except `main_checkout = true` ones.
+
+`mise run dev` starts and waits for the daemon, which keeps running after the task exits. To stop it when the run ends (2026.12.16; older mise rejects the table form), write `daemons = [{ name = "api", stop = "after" }, "postgres"]`: `api` stops after the whole run, `depends_post` included, but only if this run started it and nothing else still needs it. A task with `daemons` and no `run` only starts them (`[tasks."db:start"] daemons = ["postgres", "redis"]`; `mise tasks validate` accepts it since 2026.12.10). Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
 
 ## Incremental Tasks
 
@@ -387,6 +413,8 @@ outputs = ["dist/**"]
 ```
 
 If a dependency with `sources` reruns because its inputs changed, dependent tasks rerun too. Since 2026.12.6 that holds even when the dependency ran in an earlier `mise run` (the first run after upgrading reruns such tasks once), and with `task.source_freshness_hash_contents = true` a task whose `sources` cover all of a dependency's `outputs` is judged by those files' contents instead: a dependency that rewrites identical bytes leaves it fresh. Since 2026.12.4 that setting also lets the artifact cache store a run whose sources were rewritten unchanged.
+
+A config file that only provides an inherited `[env]` value does not make a task stale: a task in `packages/api/mise.toml` that depends on the root's `[env]` needs `"../../mise.toml"` in its `sources`.
 
 `sources` and `outputs` can use parsed usage values, resolved per invocation: with `usage = 'arg "<target>"'`, write `sources = ["src/{{usage.target}}/**"]` and `outputs = ["dist/{{usage.target}}"]`.
 

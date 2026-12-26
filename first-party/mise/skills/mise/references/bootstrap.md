@@ -23,7 +23,7 @@ mise bootstrap status
 - `--yes` skips confirmation prompts for unattended runs. As an agent, never add `--yes`, `--force-dotfiles`, `--prune-dotfiles`, `--force-restart`, or `mise bootstrap ssh apply --force` on your own: show the user the plan and let them approve those flags explicitly. Setting up pull mode (`mise bootstrap pull install`) hands a repository root on the host; do it only at the user's request.
 - Bootstrap is a sequence, not a transaction. If a later phase fails, earlier changes stay applied; fix and re-run.
 - Declarative parts converge, but hooks and `[tasks.bootstrap]` run on every apply, so make them idempotent.
-- Dotfile conflicts are refused by default; `--force-dotfiles` replaces conflicting whole-file targets. `--prune-dotfiles` (2026.10.15) removes orphaned group files at the end of the dotfiles phase, like `mise dot apply --prune`.
+- Dotfile conflicts are refused by default; `--force-dotfiles` replaces conflicting whole-file targets, since 2026.12.16 keeping what a link or a change of type replaces in mise's state directory (see [dotfiles.md](dotfiles.md)). `--prune-dotfiles` (2026.10.15) removes orphaned group files at the end of the dotfiles phase, like `mise dot apply --prune`.
 - The `bootstrap` task runs only when it and every task it reaches come from global config or a trusted project (a task-only project file loads untrusted but could shadow it by name). Otherwise trust the project, run from another directory, or `--skip task`.
 
 ## Minimal Dev Machine
@@ -78,9 +78,26 @@ Machine-wide software goes in `[bootstrap.packages]`; per-project, version-switc
 
 `[system.*]` and `mise system` were 2026.6.4 spellings and no longer exist. Never emit them; mise now warns on legacy command spellings.
 
-A `[bootstrap.secrets.<name>]` input has `env` (required: the variable holding the value), `description`, and `allow_empty`. Since 2026.12.10 `fnox = "CACHE_TOKEN"` (optional `fnox_profile = "prod"`) makes mise run `fnox get` when `env` has no value — only for a secret a template actually uses, from the declaring config's root, and for a `merge = "missing"` dotfile only when the target lacks a key that needs it. The variable still wins, other hooks and installers do not inherit the value, and `mise bootstrap secrets status` lists the input as `fnox` without contacting fnox. fnox must be on `PATH` before a full `mise bootstrap` (it renders most templates first; `merge = "missing"` templates are the exception), and two config roots declaring the same fnox input conflict.
+A `[bootstrap.secrets.<name>]` input has `env` (required: the variable holding the value), `description`, and `allow_empty`. Since 2026.12.10 `fnox = "CACHE_TOKEN"` (optional `fnox_profile = "prod"`) makes mise run `fnox get` when `env` has no value — only for a secret a template actually uses, from the declaring config's root, and for a `merge = "missing"` dotfile only when the target lacks a key that needs it. The variable still wins, other hooks and installers do not inherit the value, and `mise bootstrap secrets status` lists the input as `fnox` without contacting fnox. fnox must be installed from `[tools]` or on `PATH` before a full `mise bootstrap` (it renders most templates first; `merge = "missing"` templates and dotfiles with `requires_tools = true` are the exceptions, so the latter can use an fnox the same run installs), and two config roots declaring the same fnox input conflict.
 
 Since 2026.10.5 a config `include` (`git::`/`oci::` fragment) may carry `[bootstrap]`: it ranks below the including file key by key (lists get the shared entries first) and runs with the including file's trust. Under `MISE_SAFE=1`, project `[bootstrap]` and `[dotfiles]` are ignored.
+
+To leave out one entry that a shared or lower config declares, set `skip = true` on it (2026.12.16), e.g. in `config.local.toml`. mise then does nothing with it and hides it from status and plans, unlike `state = "absent"`, which removes it; what was set up earlier stays, and naming a skipped package on the command line still installs it. It works on packages, files, directories, repos, services, Compose projects, systemd units, LaunchAgents, and LaunchDaemons:
+
+```toml
+[bootstrap.packages]
+"apt:docker.io" = { skip = true }
+
+[bootstrap.services.nginx]
+skip = true
+```
+
+`[bootstrap.plugins]` entries may pin `#<ref>`. Since 2026.12.16 a pinned tag's commit is locked in `mise.lock` (lockfile version 8, which older mise cannot read), and when an entry's URL or ref changes, `mise bootstrap plugins apply` reinstalls the plugin, discarding local changes to its checkout (`plugins status` shows `differs`). A `version` follows tagged releases instead (2026.12.17, experimental): `mise upgrade` moves it, and `--bump` raises the written version:
+
+```toml
+[bootstrap.plugins]
+krew = { url = "https://github.com/example/mise-krew", version = "1" }   # latest, exact, or prefix; `version_prefix` for tags like tool-v1.2
+```
 
 ## Packages
 
@@ -95,6 +112,8 @@ Entries are `"manager:package" = "<version>"`; `"latest"` accepts an already-ins
 ```
 
 Managers: `apk`, `apt`, `aur`, `choco` (2026.10.20), `dnf`, `zypper`, `pacman`, `brew`, `brew-cask`, `macos-app`, `flatpak`, `flatpak-user`, `nix`, `macports` (2026.11.11), `mas`, `scoop`, `snap` (2026.10.10), `winget`, plus package plugins. Entries for a manager unavailable on the current platform are skipped, so one config works everywhere. `apt` (2026.12.15), `macports`, `pacman`, `scoop`, `snap`, and `zypper` support `state = "absent"`, as does `dnf` when it layers packages on a Fedora Atomic host. For `apt`, mise simulates the removal first and removes nothing if apt would also take a package not declared absent (it names them); configuration files and pulled-in dependencies stay. Deleting an entry never uninstalls anything.
+
+On Arch, `apply --update` and `upgrade` run `pacman -Sy`, a partial upgrade Arch does not support. `system_packages.pacman_full_upgrade = true` (2026.12.16) runs `pacman -Syu --noconfirm` instead, at most once per run and only when there is something to install or upgrade. It upgrades every repository package on the machine, so let the user decide.
 
 `macports:` needs MacPorts already installed (`port` on `PATH` or in `/opt/local/bin`; install it from a `pre-packages` hook) and runs `port` through sudo. Use plain port names: variants (`+name`) and `@version` selectors are rejected, and a pin is only checked against the installed port (a mismatch shows in `status`, `apply` skips it). It is not in the unprefixed-key order unless listed in `system_packages.prefer`.
 
@@ -181,7 +200,7 @@ fish = "activate"
 
 ## Phases
 
-Order (abbreviated): `[bootstrap.settings.host]` (2026.12.15; part of `settings`) → accounts → plugins → packages (Command Line Tools check first) → files/directories → ssh → services → firewall → compose → repos → dotfiles → shell activation → macOS defaults → LaunchAgents → LaunchDaemons → systemd units → user → `mise install` for `[tools]`, then `[bootstrap.tools.<account>]` → plugin packages → settings (plugins and `[bootstrap.settings.git]`) → `requires_tools` user services → `mise run bootstrap` → `[bootstrap.hooks.final]`.
+Order (abbreviated): `[bootstrap.settings.host]` (2026.12.15; part of `settings`) → accounts → plugins → packages (Command Line Tools check first) → files/directories → ssh → services → firewall → compose → repos → dotfiles → shell activation → macOS defaults → LaunchAgents → LaunchDaemons → systemd units → user → `mise install` for `[tools]`, then `[bootstrap.tools.<account>]` → `requires_tools` dotfiles (2026.12.19) → plugin packages → settings (plugins and `[bootstrap.settings.git]`) → `requires_tools` user services → `mise run bootstrap` → `[bootstrap.hooks.final]`.
 
 Select or exclude phases with `--only` / `--skip` (repeatable or comma-separated, mutually exclusive). Part names: `accounts`, `plugins`, `packages`, `files`, `ssh` (2026.11.16), `services`, `firewall`, `compose`, `repos`, `dotfiles`, `mise-shell-activate`, `macos-defaults`, `settings` (2026.11.8), `macos-launchd-agents`, `macos-launchd-daemons` (2026.11.15), `linux-systemd-units`, `user`, `tools`, `task`, `final-hook`.
 
@@ -218,6 +237,14 @@ block = """
 """
 ```
 
+`on_change` (2026.12.16; a command or a list) on a file or directory entry runs after mise changes it, once all files of that phase are written and before services restart. It runs as the user running mise, so add `sudo` where needed. A failed command stops the run and all of the entry's commands run again next time, so make them repeatable; `--dry-run` only prints them:
+
+```toml
+[bootstrap.files."/etc/sysctl.d/99-inotify.conf"]
+content = "fs.inotify.max_user_watches = 524288"
+on_change = "sudo sysctl --system"
+```
+
 Since 2026.11.10 file and directory entries accept `permissions` as another name for `mode` (set only one), matching `[dotfiles]`. Other spellings still differ: `[bootstrap.files]` uses `template = true` and `state = "absent"` where `[dotfiles]` uses `mode = "template"` / `mode = "absent"`; only `[bootstrap.files]` sets `owner`/`group`, and only `[dotfiles]` symlinks.
 
 Since 2026.12.15 a declared `owner`/`group` that the current user can set (own file, own group) applies without `sudo`; status and `plan` mark changes that need it as `(sudo)`, and JSON as `needs_sudo`. A reload or restart a file `notify`s is recorded before the file is written, so a run that stops early makes it next time.
@@ -252,6 +279,7 @@ mise bootstrap macos launchd-daemons apply [--dry-run]
 - LaunchAgents and LaunchDaemons accept `low_priority_io = true` (throttle disk I/O only) and `abandon_process_group = true` (let background processes the job started outlive it) since 2026.12.1.
 - LaunchAgents and LaunchDaemons accept `start_on_mount = true` (2026.12.8; launchd `StartOnMount`), which starts the job every time a filesystem mounts (an SD card, but also disk images and network shares). launchd does not say which volume, so the program must check for the one it wants and exit otherwise.
 - LaunchAgents and LaunchDaemons accept `keep_alive_path_state = { "~/.local/state/reply-watch/active" = true }` (2026.12.11; launchd `KeepAlive.PathState`, not with `keep_alive`): `true` keeps the job running while the path exists, `false` while it does not. launchd still starts the job once when it loads it, so the program must check for the file itself. Daemon paths must be absolute (no `~`) and in a directory only the intended account can write, since whoever creates the file decides when the daemon runs.
+- LaunchAgents and LaunchDaemons accept `keep_alive_crashed = true` (2026.12.19; not with `keep_alive`), which restarts the program only after a crash signal such as `SIGSEGV`. An exit with an error code leaves it stopped; `keep_alive_on_failure = true` restarts after both.
 - A `state = "running"` service whose last start systemd skipped because of the unit's own `Condition*=`/`ExecCondition=` (e.g. smartmontools on a VM) shows as `skipped by its own condition` and is not drift (2026.12.15).
 - **Linux firewall** (2026.12.15): `mise bootstrap firewall status` also shows the systemd unit that loads the rules at boot (a stopped or disabled one is drift, fixed by `apply`) and lists rules no config declares any more as `not declared, kept on record`. Those stay in force but move after every declared rule on nftables and UFW, so removing the declaration of an allow that preceded an overlapping deny stops that traffic. Remove a rule with `state = "absent"`.
 - **`restart_when` (2026.11.16)** on a LaunchAgent/LaunchDaemon, a `[bootstrap.services]` entry, or a systemd service: a check that must exit 0 before mise restarts, reloads, or stops a *running* service (e.g. wait until a CI runner has no job). Keys: `run` (required, `sh -c` as the user running mise), `timeout` (`"15m"`), `interval` (`"10s"`), `on_timeout` (`"fail"` or `"skip"`, which leaves the old definition running and warns). Other entries apply first; `--force-restart` on `mise bootstrap`, `bootstrap remote`, or a part's `apply` skips the checks. A notified reload/restart that did not happen stays pending for the next run.

@@ -111,19 +111,34 @@ The experimental `pkgx:` backend was removed in mise 2026.9.13; move those tools
 
 ### Nix Tools, Flakes, And Native Libraries
 
-Experimental (2026.12.15, `experimental = true`; Linux and macOS). No Nix installation, daemon, or root is needed: mise fetches signed objects from the public Nix cache into a private store of its own.
+Experimental (2026.12.15, `experimental = true`; Linux and macOS). No Nix installation, daemon, or root is needed: mise fetches signed objects from the public Nix cache into a private store of its own. `nix:` tools exist for Linux x64 and Apple Silicon only; flakes also work on Linux arm64 and Intel macOS, and need Bubblewrap (`bwrap`) on Linux.
 
 ```bash
 mise use nix:jq                      # a nixpkgs tool; no --system/--shared installs
 mise nix dev '.#ci' -- jq --version  # one command in a local flake's dev shell (sandboxed: no network, shellHook skipped)
 mise nix build -o result             # build a flake package; also `mise nix run`, `mise nix eval`
 mise x --flake -- make test          # add the flake's dev shell to mise's own environment; also `mise run`, `mise env`
+mise x --flake=.#ci -- make test     # a named shell needs the `=`; `--flake .#ci` is rejected (2026.12.17)
+mise nix lock [--check]              # create or complete flake.lock (2026.12.18); then `git add flake.lock`
+mise nix update [nixpkgs]            # move all or the named inputs (2026.12.18); preview with `mise -n nix update`
 mise nix store gc --dry-run          # also status, repair, setup, teardown
 ```
 
+To make the dev shell part of the project's environment, select it in the project's `mise.toml` (2026.12.19; ignored in global and system config), then `mise trust` and `mise install`:
+
+```toml
+[flake]
+shell = "default"   # or "ci", "./nix", "./nix#ci"; false turns off a parent's selection
+```
+
+- `mise activate`, `mise exec`, `mise run`, and `mise env` then use it without a flag. A prompt never evaluates or builds: it applies the shell as last prepared, and asks for `mise install` when the flake changed.
+- Project `[tools]`, `[env]`, and a task's own variables win over a `[flake]` shell; the shell wins over global tools. Its `shellHook` does not run. Sandboxed commands and tasks run without the shell, with a warning.
+- `mise shell --flake[=REF]`, `--no-flake`, and `--unset --flake` choose per terminal through `MISE_FLAKE`; `--flake`/`--no-flake` on a command win over that.
+- A task's `sources` do not notice a changed shell: add `flake.nix` and `flake.lock` if its outputs depend on it.
+
 - `nix.prefer = true` picks the `nix:` backend for registry tools that offer one (`jq`, `fd`, `fzf`, `just`, … on linux-x64 and macos-arm64); an explicit backend or a lockfile entry still wins.
-- A flake must be trusted. What the cache lacks is built in a sandbox (Bubblewrap / Seatbelt); `--no-build` or `nix.local_builds = false` fails instead. `flake.lock` and `mise.lock` stay separate, and activation never loads a flake.
-- With `--flake`, the shell's variables and `PATH` win over tools and `[env]`. Its `shellHook` runs only with `mise x --flake --hook`, on the host with the user's permissions, after they approve its text; do not approve it for them.
+- A flake must be trusted. What the cache lacks is built in a sandbox (Bubblewrap / Seatbelt); `--no-build` or `nix.local_builds = false` fails instead. `flake.lock` and `mise.lock` stay separate, and activation loads a flake only when `[flake]` or `MISE_FLAKE` selects one. In a Git repository a flake sees only files in the index, so `git add` new ones. `mise nix build` outputs without `-o` are removed after 7 unused days (2026.12.16; `MISE_NIX_AUTO_GC=0` keeps them).
+- With `--flake`, the shell's variables and `PATH` win over tools and `[env]`. Its `shellHook` runs only with `mise x --flake --hook`, on the host with the user's permissions. Since 2026.12.17 trusting the project is enough, `mise x` itself trusts a project that has a mise config, and mise does not ask again when the hook changes (only paranoid `config` asks to approve its text). So read the flake and its hook first, and pass `--hook` only when the user agrees.
 - `mise nix store setup` creates a real `/nix/store` through `sudo` (an APFS volume on macOS) and sets `nix.system_store`; it is optional, so run it only when the user asks. `teardown` deletes the store.
 
 `[packages]` declares native libraries (headers, `pkg-config`, CMake) for a project or a task, on Unix, from Conda by default. Commands on `PATH` still belong in `[tools]`, and machine-wide packages in `[bootstrap.packages]`:
@@ -161,6 +176,8 @@ A group resolves as one solution from one provider: with `nix:`, prefix every pa
 - `github_attestations = false` disables attestation verification, which removes the check that the asset was built by the expected workflow. Use it only for a tool whose releases have no attestations, and never to silence a failing verification without finding out why. `version_order = "semver"` changes tag ordering; since 2026.11.11 `version_order = "published_at"` (github, gitlab, forgejo) sorts by release date, so `latest` is the most recently published release even when its version number is lower. Since 2026.12.7 installed versions follow that order too, so after `mise upgrade` the newer release is the one that runs (`current`, `exec`, the `latest` link) while the old one is still installed; a version installed earlier gets its date the next time mise lists the tool's releases (e.g. `mise upgrade --dry-run`).
 - `attestations_since = "1.2.0"` (2026.12.3; GitHub only, a full semver in quotes) makes a missing attestation fail `mise install` from that version on (every asset, `additional_asset_patterns` included; `mise lock` warns and skips the platform). Earlier and non-numeric versions are unaffected; it does nothing when `github_attestations` is off.
 - `version_regex` (2026.10.20) lists only release tags matching the pattern (unanchored, so use `^…$`), e.g. to skip data-only releases: `"github:owner/tool" = { version = "latest", prerelease = true, version_regex = '^(v\d+\.\d+\.\d+|nightly)$' }`. It only filters (`v1.2.3` is still listed as `1.2.3`); with `version_prefix`, a tag must satisfy both.
+- `workflow = "build.yml"` (2026.12.17, experimental; needs a GitHub token even for public repos) installs from the artifacts of successful Actions runs instead of releases. Versions are run number and commit (`6789-24fe1d6`), or what `artifact_version_regex` captures from the artifact names; `branch` picks a non-default branch; only `push`, `schedule`, and `workflow_dispatch` runs count. GitHub deletes artifacts after 90 days, so a pinned or locked version stops installing. `minimum_release_age` counts from the run's start (`"0s"` for the newest build).
+- Changing a `github:`/`gitlab:`/`forgejo:` tool's asset or unpack options makes the next plain `mise install` reinstall it (2026.12.19); a version installed by an older mise needs `mise install --force` once.
 
 ### Other Backend Options
 
@@ -204,6 +221,7 @@ A group resolves as one solution from one provider: with `nix:`, prefix every pa
 - `cargo:` honors `rename_exe` (2026.10.14) to rename the installed executable. Since 2026.12.3 a per-tool `registry = "corp"` installs one crate from a Cargo alternate registry (defined in `$CARGO_HOME/config.toml` or `CARGO_REGISTRIES_<NAME>_INDEX`), overriding `cargo.registry_name`; `registry = "crates-io"` takes one tool from crates.io. Versions are listed from a sparse index with the token from `CARGO_REGISTRIES_<NAME>_TOKEN` or `credentials.toml`; for a git index or a missing token, request an exact version.
 - `aqua:` takes `rename_exe` too (2026.12.6): a string renames the package's only executable (`"aqua:helm/helm" = { version = "3", rename_exe = "helm3" }`), a table maps names or globs to new names (`rename_exe = { "tool-cli" = "tool" }`). Run `mise install --force` to apply a change to an installed version.
 - `.msi` packages (2026.12.6) are unpacked like archives (as `msiexec /a` would, no registry entries or custom actions) by `http:`, and by `github:`/`aqua:` when selected explicitly with `asset_pattern` or `format: msi`; automatic asset selection never picks one. Set `strip_components` to drop the install-dir prefix (`Amazon/AWSCLIV2/…`); install once with `strip_components = 0` and check `mise where` to see the depth.
+- `.dmg` and `.pkg` files (2026.12.17, macOS only) are unpacked like archives by `http:`, `s3:`, `github:`, `gitlab:`, `forgejo:`, and `aqua:`: nothing goes to `/Applications` and no installer script runs. A `.pkg`'s files land under `Payload` (`<name>.pkg/Payload` in a combined one), so set `bin_path`; `strip_components` does not apply. Asset selection never picks one, so name it with `asset_pattern`; `format = "raw"` keeps the file as downloaded.
 - `aqua:` `platforms.<os>-<arch>.url` (2026.12.8) covers a platform the package has no build for: mise downloads the URL there as the `http:` backend would, with that platform's other http options (`bin_path`, `filter_bins`, …). The tool stays `aqua:`, so one `mise.lock` entry covers every platform; the URL is ignored where the package has a build, and aqua's checksum and provenance checks (and `symlink_bins`) do not apply where it is used. Use only `{{ version }}` in the URL — other template functions are evaluated on the machine reading the config and can lock the wrong download:
 
   ```toml
@@ -231,13 +249,14 @@ A group resolves as one solution from one provider: with `nix:`, prefix every pa
   A Basic entry for a `pypi:` index host is also passed to uv for installs and `mise lock`; uv cannot take a Bearer one.
 - `gitlab:`/`forgejo:` downloads are saved under the file name in the asset's URL, not the release link's display name (2026.12.11). An archive whose URL name has no archive extension needs `format`; a raw binary takes that name minus platform suffixes, so set `bin` or `rename_exe` for another command name.
 - `http:` tools can report release dates for `minimum_release_age` (2026.10.15): `version_date_expr` (expr-lang over `body`/`versions`, returning `[version, date]` pairs or a map), with optional `version_date_url` and paging via `version_date_next_expr`. Undated versions are never held back. Credentials in a URL's userinfo are stripped from `mise.lock`, and a credential query parameter (`?token=`, `?sig=`, …) makes locking fail — use `headers` or netrc.
-- `pypi:` private indexes behind a keyring (2026.10.16): set `[settings.pypi] keyring_provider = "subprocess"` and a `registry_url` with a username but no password; mise runs `keyring get` for version listing and `mise lock`, as uv does.
-- `pypi:` `registry_index` (2026.10.24) controls dependency locking against a tool's `registry_url`: `"default"` makes the registry replace PyPI (full mirrors, air-gapped), `"priority"` searches it first and PyPI second — for a registry hosting only its own packages (Gitea, Forgejo, pypiserver). A package the registry hosts is never taken from PyPI. Locking only; not recorded in the lockfile.
+- `pypi:` private indexes behind a keyring (2026.10.16): set `[settings.pypi] keyring_provider = "subprocess"` and a `registry_url` with a username but no password; mise runs `keyring get` for version listing and `mise lock`, as uv does, and turns it on for uv installs too (2026.12.17).
+- `pypi:` `registry_url` is where a tool is listed, locked, and since 2026.12.17 also installed from. A version-only install uses it only when `uvx_args` (`pipx_args` with pipx) is empty; with installer arguments, name the registry there too (`--index`).
+- `pypi:` `registry_index` (2026.10.24) controls how dependency locking, and since 2026.12.17 uv installs, use a tool's `registry_url`: `"default"` makes the registry replace PyPI (full mirrors, air-gapped), `"priority"` searches it first and PyPI second — for a registry hosting only its own packages (Gitea, Forgejo, pypiserver). A package the registry hosts is never taken from PyPI. Not recorded in the lockfile.
 - `dotnet` (core) accepts `lts` and `sts` version aliases (2026.10.15).
 
 `mise ls-remote <tool>` for a registry tool whose backends cover different version ranges (e.g. aqua before a release, packslip after) lists every range from the backend that serves it since 2026.10.13; a prefix lists only the matching range(s).
 
-Find and filter: `mise search npm:<name>` also queries that package registry (`npm:`, `cargo:`, `gem:`, `dotnet:`), `mise search --all` searches every backend; `mise ls --backend go --backend cargo` filters and `mise ls --grouped` groups by backend.
+Find and filter: `mise search npm:<name>` also queries that package registry (`npm:`, `cargo:`, `gem:`, `dotnet:`, and `conda:` since 2026.12.17), `mise search --all` searches every backend, and tools named in `[tool_alias]` are listed too; `mise ls --backend go --backend cargo` filters and `mise ls --grouped` groups by backend.
 
 ## npm Backend Safety
 
@@ -367,29 +386,37 @@ mise install --include-task-tools
 
 A per-tool `bump = false` (2026.11.12; not in `.tool-versions`) keeps a tool out of `mise upgrade --bump` and `mise outdated --bump`: it upgrades within its request and `mise.toml` is not rewritten. Naming it (`mise upgrade node --bump`) still bumps it: `node = { version = "22", bump = false }`. Since 2026.12.8 it is also left out of `mise upgrade`'s note about newer versions outside the configured ranges.
 
-`mise audit [tool@version…] [--json]` (2026.11.12) looks up the configured tool versions in OSV.dev and lists advisories (exit 1 when any are found). It covers npm, pipx, cargo, gem, go, and dotnet packages, github/aqua/packslip tools by repository and tag, and the core go, node, python, deno, bun, and erlang; other tools are reported as not checked. Severity falls back to the advisory's CVSS v4/v3/v2 vector (2026.12.0; `--json` includes `cvss` and each entry's `source` file). `--monorepo` (2026.12.3; needs `monorepo_root = true` and explicit `config_roots`) checks the root and every config root in one run; `--no-global` drops tools only global/system config or `MISE_<TOOL>_VERSION` asks for. `--format sarif` (2026.12.2; also `table`, `json`) writes a SARIF 2.1.0 log for GitHub code scanning, pointing each result at the config line (or included file) that requests the tool: `mise audit --monorepo --no-global --format sarif > mise-audit.sarif`. `mise upgrade --vulnerable` upgrades only the affected tools, within their range (or to the newest with `--bump`), and warns when no fixed version exists.
+`mise audit [tool@version…] [--json]` (2026.11.12) looks up the configured tool versions in OSV.dev and lists advisories (exit 1 when any are found). It covers npm, pipx, cargo, gem, go, and dotnet packages, github/aqua/packslip tools by repository and tag, and the core go, node, python, deno, bun, and erlang; other tools are reported as not checked. Severity falls back to the advisory's CVSS v4/v3/v2 vector (2026.12.0; `--json` includes `cvss` and each entry's `source` file). `--monorepo` (2026.12.3; needs `monorepo_root = true` and explicit `config_roots`) checks the root and every config root in one run; `--no-global` drops tools only global/system config or `MISE_<TOOL>_VERSION` asks for. `--format sarif` (2026.12.2; also `table`, `json`) writes a SARIF 2.1.0 log for GitHub code scanning, pointing each result at the config line (or included file) that requests the tool: `mise audit --monorepo --no-global --format sarif > mise-audit.sarif`. `mise upgrade --vulnerable` upgrades only the affected tools, within their range (or to the newest with `--bump`), and warns when no fixed version exists. `--inactive` (2026.12.19) checks every installed version, not only configured ones; `mise upgrade --vulnerable --inactive` acts on them.
 
 `mise sbom [--no-global] [--monorepo]` (2026.12.9) prints a CycloneDX 1.6 JSON bill of materials of the same tools `mise audit` reads, one component per tool version, with a package URL where `mise audit` can look the tool up. Download URLs, checksums, and provenance come from `mise.lock` for every locked platform, so run `mise lock` first (an unlocked tool is listed with no artifacts and `mise:locked` = `false`): `mise lock && mise sbom --no-global > mise.cdx.json`. It does not list what is inside a tool (npm or Python dependencies) or licenses, and exits 1, still printing the document, when a version does not resolve.
 
-`mise upgrade --pr` (2026.12.9, experimental) upgrades the project's tools (never global ones) and opens one GitHub pull request for the result — a way to keep `mise.toml` and `mise.lock` current without Renovate or Dependabot. It commits the changed config files and lockfiles to the `mise/upgrade` branch (`--pr-branch`), force-pushes it to `origin`, and opens or rewrites a pull request against the current branch (`--pr-base`; `--pr-title` sets the title) listing old and new versions, release notes, and advisories fixed. The checkout is left as it was. `--pr-verify <task>` runs a task first (as with `mise run --force`) and opens nothing if it fails or changes config or lockfiles. It needs a clean working tree and a GitHub token; without `--bump` only `mise.lock` moves. Because it pushes and opens a pull request, run it only when the user asked for that. `mise generate github-action --upgrade-pr [--task test] --write` writes a weekly `.github/workflows/mise-upgrade.yml` that runs `mise upgrade --bump --pr`; the repository must allow GitHub Actions to create pull requests, and CI does not start on a pull request made with the workflow's own `GITHUB_TOKEN`: store a fine-grained token as a secret and pass `--token-secret UPGRADE_TOKEN` (2026.12.13).
+`mise upgrade --pr` (2026.12.9, experimental) upgrades the project (never global tools), pushes branches to `origin`, and opens or rewrites GitHub pull requests listing old and new versions, release notes, and advisories fixed — a way to stay current without Renovate or Dependabot. The checkout is left as it was; it needs a clean working tree and a GitHub token. Because it pushes and opens pull requests, run it only when the user asked for that; `mise upgrade --pr --dry-run [--json]` previews them. What it covers depends on the flags and config:
 
-Since 2026.12.13:
+- **On its own**, with no `[upgrade_prs.groups]`, it uses built-in groups since 2026.12.18 (before, a single in-range tools pull request): one pull request each for tools and `[skills]`, for every package manager with a lockfile (Cargo, npm, Go, Bundler, uv) or `[deps.<name>.upgrade]` provider, for GitHub Actions, and for Docker images. Tools and Cargo/npm requirements move **past** their configured ranges, and each breaking package update gets a pull request of its own. Releases must be 7 days old (or `minimum_release_age` if set), except for Go, custom `run` providers, and Cargo before 1.97.
+- **With tool names or a flag that says what to upgrade** (`--bump`, `--deps`, `--vulnerable`, `--exclude`, `--pr-branch`, `--pr-verify <task>`, …) it opens a single pull request on `mise/upgrade`, against the current branch (`--pr-base`; `--pr-title`). Without `--bump`, tools stay in range and only `mise.lock` moves. `--deps` adds the project's lockfiles (see `mise deps upgrade` in [advanced.md](advanced.md)); `--bump` applies only to tools and `[skills]`. `--pr-verify` runs the task first and opens nothing if it fails or changes config or lockfiles.
+- **With `[upgrade_prs.groups]`** it follows them (below).
 
-- A run with nothing to update closes its stale pull request. A branch whose tip is not mise's own commit is left alone until someone deletes it or ticks the rebase box in the pull request's description, which **replaces** those commits (the generated workflow then runs `mise upgrade --pr --pr-rebase <number>`). Regenerate workflows written before 2026.12.13 to get the box.
-- `--deps` (2026.12.11; on `mise upgrade` and the generator) also updates project dependencies in the same pull request; see `mise deps upgrade` in [advanced.md](advanced.md). `--bump` still applies only to tools and `[skills]`.
-- `[upgrade_prs]` in a project's `mise.toml` splits the result into one pull request per group, on `mise/upgrade-<group>`:
+`mise generate github-action --upgrade-pr --write` writes a weekly `.github/workflows/mise-upgrade.yml` that runs a bare `mise upgrade --pr` through `jdx/mise-action/upgrade@v5` (not on GitHub Enterprise Server); `--task test` makes it a single pull request (`--bump --pr --pr-verify test`, plus `--deps`). The repository must allow GitHub Actions to create pull requests. The workflow's own `GITHUB_TOKEN` starts no CI on them and cannot update workflow files, so for those store a fine-grained token (contents, pull requests, and workflows: write) as a secret and pass `--token-secret UPGRADE_TOKEN`.
+
+Working with the pull requests:
+
+- A run with nothing to update closes its stale pull request, and one a person closed is not reopened until something in it has a newer version. A branch whose tip is not mise's own commit is left alone until someone deletes it or ticks the rebase box in the **comment** mise adds, which **replaces** those commits (the workflow then runs `mise upgrade --pr --pr-rebase <number>`). Regenerate older workflows, which looked for the box in the description.
+- For Cargo and npm, a release that fixes a known vulnerability in a locked version skips the release age (2026.12.18): mise sends the names and versions of the locked public packages to OSV.dev. `mise deps upgrade` does the same.
+- `[upgrade_prs]` in a project's `mise.toml` replaces the built-in groups with one pull request per group, on `mise/upgrade-<group>`:
 
 ```toml
 [upgrade_prs]
 minimum_release_age = "7d"          # a group may override it; a tool's own option still wins
+automerge = true                    # 2026.12.16: for every group (2026.12.15: per group); GitHub auto-merge
+commit_message = "build(deps): {{ summary }}"   # 2026.12.16: commit and PR title; also `group`, `breaking`; default "chore(deps): …"
 
 [upgrade_prs.groups.tools]
 tools = ["*"]                       # within each requested version
-automerge = true                    # 2026.12.15: turn on GitHub auto-merge
 
 [upgrade_prs.groups.node-major]
 tools = ["node"]
 bump = true                         # raise the requirement itself
+automerge = false                   # wait for review
 
 [upgrade_prs.groups.cargo]
 cargo = ["*"]                       # a provider key: cargo, npm, go, bundler, uv, docker, github-actions, or a custom one
@@ -399,12 +426,14 @@ breaking = "separate"               # each breaking update gets its own pull req
 
 - First matching group wins (a tool can be in one group with `bump`/`pin` and one without). Other group keys: `exclude_tools`, `pin`, `dir`, `age_exclude`, `exclude_paths`, `verify` (a task that must pass), and since 2026.12.14 `exclude_packages` and `source_urls` (cargo crates by repository). Go, and custom providers that use `run`, cannot apply a release age: give their group `minimum_release_age = "0s"`. Cargo needs 1.97+ for one.
 - With groups, `mise upgrade --pr` refuses `--bump`, `--deps`, and tool names. Preview with `mise upgrade --pr --dry-run [--json]`, run some with `--group 'cargo*'`, and regenerate the workflow (`--daily-group <glob>` runs some groups every day; use `verify` instead of `--task`).
-- `automerge` merges at once when branch protection requires no checks, so make the CI checks required before turning it on.
+- `automerge` merges at once when branch protection requires no checks, so make the CI checks required before turning it on. It never applies to an update split off by `breaking = "separate"`.
 - CI jobs that push follow-up commits can mark them as fixups so mise keeps updating the branch (2026.12.15): end the message with `Mise-Upgrade-Fixup: <branch>`, or list the author's email in `[upgrade_prs] fixup_authors`.
 
 Since 2026.12.9 a registry tool marked deprecated shows its notice in `mise doctor` and `mise outdated` for a tool the config requests (not only at install), and as `Deprecated:` in `mise tool <tool>`.
 
 `mise prune` leaves the system installs directory (`mise install --system`) alone; `mise prune --system [--dry-run]` (2026.11.12) prunes it instead, using `sudo` when needed. It only knows the configs your user loads, so preview first: another user may still need a version. A system install replaced by `mise upgrade` is pruned after `upgrade.prune_after` unless that needs `sudo`; then it is kept until `mise upgrade --prune` or `mise prune --system`.
+
+Since 2026.12.19 `mise prune` deletes nothing when it cannot see every running process (e.g. inside a sandbox), since one might be using a version.
 
 `mise unuse <tool>` without a version prunes all of that tool's unused versions; a version still needed by a tracked config or tool stub is kept and mise names the file.
 
@@ -470,6 +499,10 @@ ref = "main"
 source = "git::ssh://git@git.example.com/my-org/my-repo.git"   # 2026.12.8: any repo git can clone
 path = "skills/review"
 ref = "v1.2.0"                         # no `version` for git:: (it follows GitHub releases)
+
+[skills.toolkit]
+source = "node_modules:@acme/toolkit"  # 2026.12.17: from an npm package the project has installed
+path = "skills/*"                      # default skills/<name>, as for a repository
 ```
 
 ```bash
@@ -499,8 +532,12 @@ Since 2026.12.8:
 Since 2026.12.9:
 
 - **`exclude`**: globs relative to the skill's directory (`*` stays within one name, `**` crosses directories; matching a directory leaves out everything in it; matching `SKILL.md` is an error). It applies before `patches`, and on a directory entry to each of its skills. It only limits the linked files: `SKILL.md` may still tell the agent to run a script that is not there, and the full skill stays in mise's data directory, which is what `mise.lock` pins. `mise skills ls --json` lists what was left out under `excluded`. After changing it, run `mise install` and then `mise skills sync`.
-- **`frontmatter` / `frontmatter_remove`**: change a fetched skill's YAML frontmatter (description, invocation policy) without a patch to maintain. Keys not named stay as upstream wrote them, the body is never changed, patches apply first, and mise does not check the keys. A directory entry takes them too (unlike `patches`) and applies them to each of its skills; a skill declared on its own uses its own entry's. Install fails when `SKILL.md` has no frontmatter or invalid YAML: patch such a skill instead. `path:` skills take neither these nor `exclude`.
+- **`frontmatter` / `frontmatter_remove`**: change a fetched skill's YAML frontmatter (description, invocation policy) without a patch to maintain. Keys not named stay as upstream wrote them, the body is never changed, patches apply first, and mise does not check the keys. A directory entry takes them too (unlike `patches`) and applies them to each of its skills; a skill declared on its own uses its own entry's. Install fails when `SKILL.md` has no frontmatter or invalid YAML: patch such a skill instead. `path:` skills take neither these nor `exclude`. Since 2026.12.16 an upgrade that moves the skill warns when upstream changed a key the entry overrides, showing the old and new values: check whether the override still fits.
+- **`node_modules:` skills** (2026.12.17): the package manager pins the version, so mise fetches and locks nothing and the link follows package upgrades. Install the dependencies first, then run `mise skills sync` (e.g. from a `prepare` script), and again when the package adds or removes a skill. No `ref`, `version`, `exclude`, or `patches`; `frontmatter` and `frontmatter_remove` work since 2026.12.19 on a copy that only `mise skills sync` refreshes. Yarn Plug'n'Play is not supported.
 - **Built-in `mise` skill** (2026.12.10): mise carries an agent skill named `mise` for the running version, with its documentation as Markdown under `docs/`. `mise skills ls` lists it, and `mise skills sync --global` or `mise skills sync --dir <dir>` link it; a plain project `mise skills sync` does not. A skill named `mise` that `[skills]` declares or an active tool ships is used instead, and `skills.builtin = false` (`MISE_SKILLS_BUILTIN`) leaves it out. Every docs page is also served as Markdown at its address with `.md` in place of `.html`, indexed by `https://mise.jdx.dev/llms.txt`.
+- **Claude Code plugin** (2026.12.18): `/plugin marketplace add https://mise.jdx.dev/claude-code/marketplace.json`, then `/plugin install mise@mise`, adds a hook that loads the project's mise environment into Claude's shell and a short skill pointing at the built-in one. It does not install mise or tools and does not trust config; start a new session afterwards, and remove a hand-written `mise hook-env` hook.
+
+`mise install --monorepo` links each project's skills in that project when `skills.auto_sync` is on (2026.12.18).
 
 GitHub Enterprise (2026.12.7): list the host in **global** config, `[settings.github] enterprise_hosts = ["github.mycompany.com"]` (ignored in project config, so a project cannot choose where the token goes; every user of the config must list it), then use `source = "github:github.mycompany.com/my-org/my-repo"` or give `mise skills add` the host's URL. mise refuses unlisted hosts before sending anything; `ref`, `version`, `patches`, and `mise.lock` work as for github.com.
 
@@ -518,6 +555,8 @@ Idiomatic version files (`.python-version`, `.nvmrc`, `package.json`, …) are d
 mise settings add idiomatic_version_file_enable_tools node
 mise settings add idiomatic_version_file_disable_files node:package.json
 ```
+
+Since 2026.12.16 `idiomatic_version_file_enable_tools` lists from several config files are combined, so a project can add a tool to the global list; `[]` drops the lower-precedence lists, and the env var replaces them all.
 
 mise reads fields that state the version a project is *built with*, not compatibility floors. `package.json` `devEngines` and `packageManager` are read; `engines` is not. In `go.mod` (and `go.work`, which wins when a workspace is active), only `toolchain goX.Y.Z` is read — or an exact three-part `go X.Y.Z` line when there is no `toolchain` line. Since 2026.11.0 a bare `go X.Y` floor no longer selects a Go version, `CMakeLists.txt` (`cmake_minimum_required`) is no longer a version file, and the `idiomatic_version_file_ignore_minimum_versions` setting is gone; add a `toolchain` line, `.go-version`, or a `mise.toml` entry instead.
 

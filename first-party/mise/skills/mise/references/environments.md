@@ -123,6 +123,13 @@ Since 2026.10.19 templates in project config see an empty `env` under safe mode,
 
 Platform functions: `arch()`, `os()`, `os_family()`, and since 2026.10.9 `libc()` (`gnu`/`musl`, honoring the `libc` setting) and `avx2()` (`yes`/`no`; non-x86-64 reports `yes`). Keywords rename the result, e.g. `{{ libc(gnu="", musl="-musl") }}` or `{{ avx2(yes="", no="-baseline") }}` in an `http:` URL. Both also work in `.miserc.toml`.
 
+The `worktree_slot` filter (2026.12.16; refused in safe mode) gives each linked Git worktree a number from 1 to 511, and 0 in the primary checkout, so servers mise does not run can use a port per checkout. Two worktrees can share a slot; for a mise daemon, read its exported port variable instead:
+
+```toml
+[env]
+DEV_PORT = "{{ 9111 + (config_root | worktree_slot) }}"
+```
+
 ### Prompted `[vars]`
 
 Since 2026.10.6 a `[vars]` entry with `prompt` is a per-machine answer, asked once and saved in `$MISE_STATE_DIR/vars.toml` (never in config or dotfiles history):

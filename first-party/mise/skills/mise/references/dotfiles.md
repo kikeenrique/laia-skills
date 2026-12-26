@@ -74,7 +74,13 @@ variants = [
 ]
 ```
 
-Variant selectors are `os` (optionally with arch), `profile` (a mise env), and `default = true`; no match skips the entry. Since 2026.10.18 a variant's `target` is a template (`env`, `xdg_config_home`, `config_root`, `mise_config_dir`, …; no `exec()` or `vars`) that must render to an absolute or `~/` path, e.g. `variants = [{ default = true, target = "{{ xdg_config_home }}/examplectl" }]`; the entry key is not rendered. Templates can read declared `[bootstrap.secrets]` inputs with `{{ secret(name="logical_name") }}`; pass `--prompt-secrets` to prompt for missing values.
+Variant selectors are `os` (optionally with arch), `profile` (a mise env), and `default = true`; no match skips the entry. Since 2026.10.18 a variant's `target` is a template (`env`, `xdg_config_home`, `config_root`, `mise_config_dir`, …, and `vars` since 2026.12.16; no `exec()`) that must render to an absolute or `~/` path, e.g. `variants = [{ default = true, target = "{{ xdg_config_home }}/examplectl" }]`; the entry key is not rendered. Templates can read declared `[bootstrap.secrets]` inputs with `{{ secret(name="logical_name") }}`; pass `--prompt-secrets` to prompt for missing values.
+
+A `source` can be a template too (2026.12.16; same context, no `exec()`), so one entry deploys a different file per `[vars]` value: `"~/.config/kitty/kitty.conf" = "themes/{{ vars.theme }}/kitty.conf"`. After changing a var, run `mise dot apply`; before changing one a `target` reads, run `mise dot unapply <old path>`, since the old file is not removed.
+
+Templates can share parts (2026.12.19): `{% include "shared.tera" %}` renders another file with the same variables and functions, relative to the directory of the declaring config file (literal name only; also in blocks and merge sources with `template = "tera"`). An included file can run `exec()`, so review it like the template. `exec()` in a template and `mode = "fnox"` find installed `[tools]` without shell activation.
+
+`mise bootstrap` applies dotfiles before it installs `[tools]`. An entry or group that needs one of those tools takes `requires_tools = true` (2026.12.19) and is applied after them: `"~/.npmrc" = { mode = "fnox", requires_tools = true }`. Plain `mise dot apply` ignores the key.
 
 ## Edit Entries
 
@@ -101,7 +107,9 @@ For an edit entry, `source` must be paired with `template = "tera"` or `merge`; 
 "~/.config/pip/pip.conf/shared" = { source = "pip/shared.conf", merge = true, format = "ini" }
 ```
 
-Tables merge recursively; scalars and arrays are replaced; keys only the target has, and keys later removed from the source, are left alone. `merge = "missing"` never overrides a value the app chose. `status`/`diff` report drift only in owned keys; TOML/YAML/JSONC keep comments and formatting (JSONC: comments and trailing commas, no other JSON5); INI follows Python's `configparser` (only lines starting `#`/`;` are comments, values are strings, sections merge key by key); an unparseable target (including comments in a plain `.json` file) is never overwritten; `unapply` leaves merged keys in place. If the target is a symlink to the entry's own source, `apply` replaces it with a copy first, so switching from `symlink` to `merge` keeps the app's state.
+Tables merge recursively; scalars and arrays are replaced; keys only the target has are left alone, and so are keys later removed from the source unless the entry sets `prune = true` (below). `merge = "missing"` never overrides a value the app chose. `status`/`diff` report drift only in owned keys; TOML/YAML/JSONC keep comments and formatting (JSONC: comments and trailing commas, no other JSON5); INI follows Python's `configparser` (only lines starting `#`/`;` are comments, values are strings, sections merge key by key); an unparseable target (including comments in a plain `.json` file) is never overwritten; `unapply` leaves merged keys in place. If the target is a symlink to the entry's own source, `apply` replaces it with a copy first, so switching from `symlink` to `merge` keeps the app's state.
+
+`prune = true` on a `merge = true` entry (2026.12.19; ignored with `"missing"`) removes a key from the target after it leaves the source, if it still holds the value mise last wrote. mise records keys from the first apply that has `prune`, so apply once **before** deleting a key. Every key in the source counts as mise's, even one the file already had: trim the source to the owned keys first. Deleting the whole entry removes nothing; empty the source and apply, then delete the entry.
 
 A merge entry takes `permissions` (2026.10.22), applied only when `apply` creates the file. A `merge = "missing"` entry with `template = "tera"` may call `{{ secret(name="…") }}` for declared `[bootstrap.secrets]`; mise reads or prompts for a secret only when the key it fills is missing (2026.10.24), so later applies with `--prompt-secrets` ask only for newly added keys. `status`/`diff` never read secrets; enforced `merge = true` entries cannot use `secret()`.
 
@@ -136,7 +144,7 @@ target = "~/AppData/Roaming"
 "~/.crossnote" = { source = "crossnote", mode = "symlink" }   # walk skips vscode/.config/crossnote
 ```
 
-Since 2026.12.6 a group's `target` is a template (config context such as `env`, `xdg_config_home`, `config_root`; no `exec()` or `vars`), e.g. `target = "{{ env.HOME }}"`; it must render to an absolute or `~/` path or the whole group is ignored with a warning. Entry keys are not rendered.
+Since 2026.12.6 a group's `target` is a template (config context such as `env`, `xdg_config_home`, `config_root`, and `vars` since 2026.12.16; no `exec()`), e.g. `target = "{{ env.HOME }}"`; it must render to an absolute or `~/` path or the whole group is ignored with a warning. Entry keys are not rendered.
 
 Two selected groups writing the same path fail before anything is written. `mise dot status` lists files from deselected or shrunk groups as `orphaned`; `mise dot apply --prune` (or `mise bootstrap --prune-dotfiles`) removes them and `mise dot unapply --group <name>` removes one group's files. `mise dot add`/`edit` route a file under a group's target into its root (`--group` when ambiguous). Since 2026.10.12 a group entry with `mode = "template"` and no `source` falls back to the same path plus `.tera` (`"~/.config/git/config" = { mode = "template" }` renders `home/dot-config/git/config.tera`, not also deployed with the suffix). `mise dot add --changed` also captures files a copy-mode group discovers in its tree.
 
@@ -162,6 +170,10 @@ mise dot files [-r] [--untracked] ~/.config   # each file's state: tracked/parti
 mise dot notify            # send a test notification (sync-conflict alerts only)
 ```
 
+Since 2026.12.19 `apply`, `diff`, and `status` accept a file or directory inside a group or a directory entry (`mise dot apply ~/.config/app`) and leave the rest as it is; `unapply` still takes only entry targets or `--group`.
+
+Since 2026.12.16 `apply --force` moves a real file or directory it replaces with a link (or with the other type) to `~/.local/state/mise/dotfiles-backups/<time>/<full path>` and prints where; mise never deletes these backups. Files that a `copy`, `template`, or `content` entry overwrites are **not** backed up, nor is anything `unapply --force` or `--prune --force` removes.
+
 Tracking options:
 
 ```bash
@@ -180,7 +192,7 @@ mise dot track --machine ~/.config/hypr/monitors.lua   # variants = [{ machine =
 
 Scope a tracked directory per entry with `exclude` or `include` lists (patterns relative to it; `/x` anchors to the root, use `**` to cross directories): `"~/.codex" = { mode = "track", include = ["config.toml", "rules/**"] }`.
 
-`apply` also runs as phase 9 of `mise bootstrap`, wrapped by the `pre-dotfiles` / `post-dotfiles` hooks. `mise install` and `mise bootstrap packages` leave dotfiles alone.
+`apply` also runs as the `dotfiles` part of `mise bootstrap`, wrapped by the `pre-dotfiles` / `post-dotfiles` hooks (`requires_tools` entries run later, after `[tools]`). `mise install` and `mise bootstrap packages` leave dotfiles alone.
 
 ## History And Sync
 
@@ -208,7 +220,7 @@ History operations take a lock; a command that finds it held waits `history.lock
 
 Synchronization pushes checkpoints to a Git remote so another machine can restore them with `mise bootstrap --adopt <repo>`. Use a **private** repository: sync sends earlier checkpoints too, so temporary edits become part of the shared history. Configure encryption before first saving files that need it.
 
-A sync mode chosen with `mise dot origin set --sync <sync|fetch-only|manual>` or at its prompt is written to `history.sync` in the file that holds the connection, even when another config file already sets it (2026.12.10); with `--yes` and no `--sync`, mise uses the existing setting and writes nothing.
+`mise dot origin set OWNER/REPO` is short for the GitHub HTTPS URL (2026.12.17). A sync mode chosen with `mise dot origin set --sync <sync|fetch-only|manual>` or at its prompt is written to `history.sync` in the file that holds the connection, even when another config file already sets it (2026.12.10); with `--yes` and no `--sync`, mise uses the existing setting and writes nothing.
 
 The origin holds tracked-file history, not a checkout: `mise dot origin set` never pulls or pushes a `~/.config/mise` adopted with `mise bootstrap --adopt` (sync that with Git yourself). Give the origin its own repository, or a separate branch of the global-config repo adopted elsewhere with `--adopt '<url>?ref=<branch>'`; pointing it at the global-config repo's default branch makes later `--adopt` treat it as a setup repository instead of cloning it into `~/.config/mise`. To share the global config through the origin, track the whole directory, `mise dot track ~/.config/mise`, so `config.<env>.toml`, `conf.d/`, and `miserc.toml` come along (files ending `.local.toml` stay per machine).
 
