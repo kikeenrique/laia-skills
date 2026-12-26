@@ -46,7 +46,8 @@ public enum Shell {
         let stdinPipe = input.map { _ in Pipe() }
         process.standardInput = stdinPipe ?? FileHandle.nullDevice
 
-        try process.run()
+        let child = try Interruption.shared.start(process)
+        defer { Interruption.shared.ended(child) }
         if let stdinPipe, let input {
             stdinPipe.fileHandleForWriting.write(input)
             try? stdinPipe.fileHandleForWriting.close()

@@ -210,7 +210,7 @@ import Testing
     /// Drops gamma the way `remove` used to, with a local branch `mine` in the git folder it leaves.
     /// Returns the branch's commit.
     @discardableResult
-    private func leaveGitFolderBehind(_ setup: SkillsRepoFixture) throws -> String {
+    func leaveGitFolderBehind(_ setup: SkillsRepoFixture) throws -> String {
         let source = "repo/\(Self.gamma)"
         try LocalChange.branch.make(setup.fixture, in: source)
         let mine = try setup.fixture.git("rev-parse", "mine", in: source)

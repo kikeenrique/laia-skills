@@ -8,8 +8,8 @@ import Glibc
 import Darwin
 #endif
 
-/// Ctrl-C in a menu ends the process inside Noora, so nothing in the call stack gets to clean up.
-/// These run the binary on a pseudo-terminal, where it shows its menus.
+/// Ctrl-C in a menu ends the process inside Noora, so nothing in the call stack gets to clean up; while git is
+/// working, git has to be stopped first. These run the binary on a pseudo-terminal, where it shows its menus.
 @Suite struct CtrlCTests {
     @Test func inTheSkillListOfAddTakesTheSourceOutAgain() throws {
         let setup = try SkillsRepoFixture()
@@ -39,22 +39,89 @@ import Darwin
         #expect(try RepoState(setup) == before)
     }
 
+    // MARK: while git is working
+
+    /// `add` connects twice or more: first to clone, then, with the submodule staged, to list the tags.
+    /// `browse` lists them first and then clones.
+    @Test(arguments: ["add", "browse"], [1, 2])
+    func whileGitDownloadsStopsGitAndLeavesNothing(_ command: String, connection: Int) throws {
+        let setup = try SkillsRepoFixture()
+        let url = try slowGammaOrigin(setup, stopsAt: connection)
+        let before = try RepoState(setup)
+        defer { _ = try? setup.fixture.write("ssh/go-on", "") }
+
+        try runOnTerminal(setup, [command, url], interruptOnce: "ssh/waiting", status: 130)
+        let transport = try #require(pid_t(setup.fixture.read("ssh/waiting").trimmingCharacters(in: .whitespacesAndNewlines)))
+        // In a container whose first process doesn't collect ended orphans, it stays as a zombie (state Z).
+        let state = (try? String(contentsOfFile: "/proc/\(transport)/stat", encoding: .utf8)) ?? ""
+        #expect(kill(transport, 0) != 0 || state.contains(") Z "), "git is still running after the command ended: \(state)")
+        #expect(try RepoState(setup) == before)
+        #expect(!setup.fixture.exists("repo/tmp/laiaskills-browse"))
+        for lock in ["index.lock", "config.lock"] { #expect(!setup.fixture.exists("repo/.git/\(lock)")) }
+    }
+
+    @Test func whileGitDownloadsIntoALeftoverGitFolderKeepsItAndItsWork() throws {
+        let setup = try SkillsRepoFixture()
+        let url = try slowGammaOrigin(setup, stopsAt: 1)
+        try setup.fixture.write("ssh/go-on", "") // Not yet.
+        #expect(try laiaskills(setup, "add", url, "--skill", "gamma").status == 0)
+        #expect(try laiaskills(setup, "commit", "--yes").status == 0)
+        let mine = try SourceCleanupCLITests().leaveGitFolderBehind(setup)
+        for file in ["go-on", "waiting", "connection-1"] { try FileManager.default.removeItem(at: setup.fixture.url("ssh/\(file)")) }
+        let before = try RepoState(setup)
+        defer { _ = try? setup.fixture.write("ssh/go-on", "") }
+
+        try runOnTerminal(setup, ["add", url], interruptOnce: "ssh/waiting", status: 130)
+        #expect(try RepoState(setup) == before)
+        #expect(try setup.fixture.git("rev-parse", "mine", in: gitFolder) == mine)
+    }
+
+    /// `gammaOrigin` over ssh, with a script for ssh that runs git's command on this machine. Connection number
+    /// `stopsAt` writes its process id to `ssh/waiting` and waits for `ssh/go-on`.
+    private func slowGammaOrigin(_ setup: SkillsRepoFixture, stopsAt connection: Int) throws -> String {
+        _ = try gammaOrigin(setup)
+        let folder = setup.fixture.url("ssh").path
+        let script = try setup.fixture.write("ssh/ssh", """
+        #!/bin/sh
+        number=1
+        while ! mkdir "\(folder)/connection-$number" 2>/dev/null; do number=$((number + 1)); done
+        if [ $number = \(connection) ]; then
+            echo $$ > "\(folder)/writing" && mv "\(folder)/writing" "\(folder)/waiting"
+            while [ ! -e "\(folder)/go-on" ]; do sleep 0.05; done
+        fi
+        for command; do :; done
+        exec sh -c "$command"
+
+        """)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try setup.fixture.write("home/.gitconfig", """
+        [core]
+            sshCommand = '\(script.path)'
+        [ssh]
+            variant = ssh
+        """)
+        return "ssh://localhost\(setup.fixture.url("origins/acme/gamma").path)"
+    }
+
     private typealias RepoState = SourceCleanupCLITests.RepoState
-    private let ctrlC = "\u{03}"
     private let gitFolder = "repo/.git/modules/\(SourceCleanupCLITests.gamma)"
 }
+
+private let ctrlC = "\u{03}"
 
 private struct TerminalError: Error, CustomStringConvertible {
     let description: String
 }
 
 /// Runs the built binary with a pseudo-terminal of its own. Each step waits for its text to show up after
-/// the previous step's, then types its keys. Kills the process and throws when it isn't done in time.
+/// the previous step's, then types its keys; `interruptOnce` types Ctrl-C when that file shows up. Kills the
+/// process and throws when it isn't done in time.
 ///
 /// On Linux it is done, and killed, once `deletesLast` is gone: after Ctrl-C in a menu, glibc's `exit` runs the
 /// cleanups and then waits for the lock on stdin, which Noora's read holds on another thread until a key is typed.
-private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ steps: [(text: String, keys: String)],
-                           deletesLast: String, timeoutSeconds: Int = 180) throws {
+private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ steps: [(text: String, keys: String)] = [],
+                           interruptOnce: String? = nil, deletesLast: String? = nil, status expected: Int32 = 0,
+                           timeoutSeconds: Int = 180) throws {
     var terminal: Int32 = -1, childEnd: Int32 = -1
     var name = [CChar](repeating: 0, count: 128)
     guard openpty(&terminal, &childEnd, &name, nil, nil) == 0 else { throw TerminalError(description: "openpty failed: \(errno)") }
@@ -90,6 +157,7 @@ private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ 
 
     let deadline = ContinuousClock.now + .seconds(timeoutSeconds)
     var steps = steps[...]
+    var interruptOnce = interruptOnce
     var screen = Data()
     var searched = 0
     var buffer = [UInt8](repeating: 0, count: 4096)
@@ -97,7 +165,7 @@ private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ 
     // Keep reading until it has ended: on macOS a process can't exit while its terminal has unread output.
     while waitpid(pid, &status, WNOHANG) == 0 {
         #if canImport(Glibc)
-        if steps.isEmpty, !setup.fixture.exists(deletesLast) {
+        if steps.isEmpty, let deletesLast, !setup.fixture.exists(deletesLast) {
             kill(pid, SIGKILL)
             waitpid(pid, &status, 0)
             return
@@ -107,6 +175,10 @@ private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ 
             kill(pid, SIGKILL)
             waitpid(pid, &status, 0)
             throw TerminalError(description: "not done after \(timeoutSeconds) seconds: \(String(decoding: screen, as: UTF8.self))")
+        }
+        if let file = interruptOnce, setup.fixture.exists(file) {
+            interruptOnce = nil
+            _ = write(terminal, ctrlC, 1)
         }
         var descriptor = pollfd(fd: terminal, events: Int16(POLLIN), revents: 0)
         guard poll(&descriptor, 1, 50) > 0 else { continue }
@@ -127,8 +199,9 @@ private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ 
             }
         }
     }
-    guard steps.isEmpty else {
-        throw TerminalError(description: "ended before showing \"\(steps.first!.text)\": \(String(decoding: screen, as: UTF8.self))")
+    guard steps.isEmpty, interruptOnce == nil else {
+        throw TerminalError(description: "ended before \"\(steps.first?.text ?? interruptOnce!)\": \(String(decoding: screen, as: UTF8.self))")
     }
-    #expect(status == 0, "\(String(decoding: screen, as: UTF8.self))")
+    // A wait status: the exit code is in the second byte, a signal that killed the process in the first.
+    #expect(status == expected << 8, "\(String(decoding: screen, as: UTF8.self))")
 }

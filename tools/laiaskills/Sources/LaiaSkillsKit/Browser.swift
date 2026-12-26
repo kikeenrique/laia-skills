@@ -140,27 +140,33 @@ public struct PreviewClone: Sendable {
         repo.appendingPathComponent("tmp/laiaskills-browse")
     }
 
+    /// Whatever is left of the clone when the process exits, also with Ctrl-C, is deleted then.
     public static func make(_ spec: SourceSpec, repo: URL) throws -> PreviewClone {
         let root = Self.root(repo: repo)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // A per-run folder, so two browses of the same repo don't delete each other's clone.
         let folder = root.appendingPathComponent("\(spec.owner)__\(spec.repository)-\(UUID().uuidString.prefix(8))")
-        let tag = try Adder.remoteReleaseTags(Git(root), remote: spec.url).max()?.tag
+        let cleanup = ExitCleanup.atExit.register { remove(folder) }
         do {
-            try Git(root).run(["clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout"]
-                + (tag.map { ["--branch", $0] } ?? []) + ["--", spec.url, folder.path])
-            let git = Git(folder)
-            // Non-cone patterns match like .gitignore: a bare name matches at any depth.
-            try git.run("sparse-checkout", "set", "--no-cone", "SKILL.md")
-            try git.run("checkout", "--quiet")
-            return PreviewClone(folder: folder, tag: tag, commit: try git.run("rev-parse", "HEAD"))
+            return try Interruption.shared.handled {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                let tag = try Adder.remoteReleaseTags(Git(root), remote: spec.url).max()?.tag
+                try Git(root).run(["clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout"]
+                    + (tag.map { ["--branch", $0] } ?? []) + ["--", spec.url, folder.path])
+                let git = Git(folder)
+                // Non-cone patterns match like .gitignore: a bare name matches at any depth.
+                try git.run("sparse-checkout", "set", "--no-cone", "SKILL.md")
+                try git.run("checkout", "--quiet")
+                return PreviewClone(folder: folder, tag: tag, commit: try git.run("rev-parse", "HEAD"))
+            }
         } catch {
-            try? FileManager.default.removeItem(at: folder)
+            cleanup.finish()
             throw error
         }
     }
 
-    public func remove() {
+    public func remove() { Self.remove(folder) }
+
+    private static func remove(_ folder: URL) {
         try? FileManager.default.removeItem(at: folder)
         let root = folder.deletingLastPathComponent()
         if (try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty == true {
@@ -168,8 +174,8 @@ public struct PreviewClone: Sendable {
         }
     }
 
-    /// Deletes clones left by runs that ended without cleaning up (a crash, or Ctrl-C while
-    /// cloning). Only folders older than `age` go, so a browse running in another terminal keeps its clone.
+    /// Deletes clones left by runs that ended without cleaning up (a crash). Only folders older than
+    /// `age` go, so a browse running in another terminal keeps its clone.
     public static func cleanLeftovers(repo: URL, olderThan age: TimeInterval = 3600, now: Date = Date()) {
         let root = Self.root(repo: repo)
         let entries = (try? FileManager.default.contentsOfDirectory(
