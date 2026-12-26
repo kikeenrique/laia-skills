@@ -27,7 +27,6 @@ Rules:
 - Don't create scratch or notes files anywhere; keep working notes in your reply.
 - Do not run git commands that change anything (no add, commit, checkout, reset, push).
 - Do not edit `plugin.json` or `marketplace.json`; the plugin version is bumped automatically.
-- Quote long `description` frontmatter values with double quotes.
 - No machine-specific paths, account ids, or other local values in the skill.
 
 When done, reply with a short summary of what you changed and why, or "No changes needed."

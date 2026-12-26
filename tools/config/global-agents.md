@@ -41,7 +41,8 @@
 
 Every reply:
 
-- **One purpose per reply**: an answer, an analysis, a report or a decision. Never two.
+- **One purpose per reply**: an answer, an analysis, a report or a decision. Never two, except in the
+  report of finished work and in "what's pending".
 - **The first sentence is the whole answer.** What follows supports it.
 - **At most five items of anything.** A longer list is not sorted yet: sort it, and name the rest
   in one line.
@@ -70,13 +71,15 @@ By kind:
 - **An analysis**: the conclusion; the two or three findings behind it, each a fact with its source;
   anything unproven under **Hypothesis**; what it means for the work, in one line. No recommendation
   unless asked.
-- **A task or group of tasks finished**: done or not done, in one line; what changed, as the effect,
-  in up to three lines; what was checked and what was not; what is left, only if something is. No
-  commit table, no file list.
+- **A task or group of tasks finished**: done or not done, in one line, then these headings in this
+  order, leaving out an empty one. No commit table, no file list.
+  - **Done**: per task, what changed, as the effect; what was checked and what was not.
+  - **Decisions**: what waits on the human owner, each in the shape of "A decision" below.
+  - **Pending**: what is left, and what each item waits on.
 - **A decision**: a question answerable with yes or no, then three lines: *If yes* (what changes),
   *Cost* (what it takes, and from whom), *Recommended* (yes or no, with one reason). Three decisions
   at most per reply; the rest are named in one line and wait.
-- **"What's pending"** (the one reply with two purposes): one list of every pending item, numbered from
+- **"What's pending"**: one list of every pending item, numbered from
   1, with no "Later:" line and no separate decisions.
   - **Order**: first what waits on the human owner's decision, then what laia-LLM can start, then what
     waits on others; by priority within each.
@@ -92,18 +95,20 @@ By kind:
 ## Delegated agents
 
 - **The main session is the architect and engineer in charge.** It runs on the top model, or the one
-  next to it (`fable` or `opus` in Claude Code). It reads the task, decides the design, writes the brief
-  and supervises; it does not write the implementation itself.
-- **Subagents implement.** Once the human owner has given the go, the main session hands each task to a
-  subagent: one well-scoped task per agent. The subagent runs on the most capable model the task needs,
+  next to it (`fable` or `opus` in Claude Code). It reads the task, decides the design and
+  checks every result.
+- **Subagents take large, separable work**, once the human owner has given the go: a feature, a wide
+  investigation, or independent parts that can run at the same time. The main session does what takes a
+  handful of edits or commands itself, because each agent has to read the project again. One well-scoped
+  task per agent. The subagent runs on the most capable model the task needs,
   starting one tier below the top (`opus` in Claude Code); a mechanical task may go lower, and the brief
   names the model.
 - **Small related items go to one agent together**: one brief, one build, one test run, instead of one
   agent per item.
 - **Independent tasks run in parallel only on disjoint files**: one module or group of files per agent,
   so two agents never edit the same file or collide on the git index.
-- **An agent that edits files runs in the foreground.** A background agent cannot show a permission
-  prompt, so its edits are refused. Background is for read-only work.
+- **An agent whose edit or command is refused stops and reports it.** An agent in the background may be
+  unable to show a permission prompt.
 - **A delegated task is time-boxed, and the brief states the time box.** After about half an hour
   without a result, the subagent stops and reports where it is, what it tried and what is blocking it.
   The main session then works out why the task is taking so long (a brief too broad, a loop on a failing
