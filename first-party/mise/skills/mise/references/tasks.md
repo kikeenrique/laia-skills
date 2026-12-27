@@ -255,6 +255,8 @@ run = "npm test"
 
 `mise_env = "test"` on a task (2026.12.17; comma-separate several, not a template) gives it the `env`, `vars`, and `tools` of `mise.test.toml` without passing `-E`. It replaces an environment selected with `-E`/`MISE_ENV`, does not reach dependencies, and does not apply tasks or `[settings]` from that file. Setting `MISE_ENV` in the task's `env` does not do this: the config files are already chosen by then.
 
+A parent config's task with `dir = "{{ cwd }}"` gets the `[env]` of the project it is invoked from, as `mise env` shows there. Before 2026.12.20 it got the parent's when invoked from a subdirectory without a config of its own.
+
 To keep tools that only global or system config declares out of a project's tasks, so a script that needs an undeclared tool fails for everyone alike (2026.12.16; the closest project config that sets it wins, daemons are not limited, no effect in global config):
 
 ```toml
@@ -399,7 +401,7 @@ image = "registry.example.com/team/db:3"
 - `proxy = "@"` (2026.12.17, pitchfork 2.39.0+) serves a daemon at its checkout's own address, with no daemon label in the hostname. `[daemons_settings] label = "billing"` (pitchfork 2.41.0+) in several projects puts their daemons under one hostname (`api.billing.localhost`).
 - Since 2026.12.16 `depends` may name a daemon inherited from a parent config, and a worktree inside the main checkout no longer inherits that checkout's daemons, except `main_checkout = true` ones.
 
-`mise run dev` starts and waits for the daemon, which keeps running after the task exits. To stop it when the run ends (2026.12.16; older mise rejects the table form), write `daemons = [{ name = "api", stop = "after" }, "postgres"]`: `api` stops after the whole run, `depends_post` included, but only if this run started it and nothing else still needs it. A task with `daemons` and no `run` only starts them (`[tasks."db:start"] daemons = ["postgres", "redis"]`; `mise tasks validate` accepts it since 2026.12.10). Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
+`mise run dev` starts and waits for the daemon, which keeps running after the task exits. To stop it when the run ends (2026.12.16; older mise rejects the table form), write `daemons = [{ name = "api", stop = "after" }, "postgres"]`: `api` stops after the whole run, `depends_post` included, but only if a run started it for that (one you started yourself stays up) and nothing else still needs it. Since 2026.12.20 overlapping runs that ask for `stop = "after"` share the daemon, also across worktrees with `main_checkout`, and the last to finish stops it; before, the run that started it stopped it under the others. An overlapping run that requires it without `stop = "after"` keeps it up. All the runs need 2026.12.20 or later. A task with `daemons` and no `run` only starts them (`[tasks."db:start"] daemons = ["postgres", "redis"]`; `mise tasks validate` accepts it since 2026.12.10). Manage them with `mise daemons ls/start/stop/logs/urls`. See the Daemons doc in [sources.md](sources.md) for presets, `[daemon_groups]`, `[daemons_settings]`, and per-worktree URLs.
 
 ## Incremental Tasks
 

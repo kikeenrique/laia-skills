@@ -32,6 +32,9 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Hooks: https://mise.jdx.dev/hooks.html
 - Tasks: https://mise.jdx.dev/tasks/
 - Task Configuration: https://mise.jdx.dev/tasks/task-configuration.html
+- Task Sources And Outputs: https://mise.jdx.dev/tasks/incremental-builds.html
+- Task Dependencies And Daemons: https://mise.jdx.dev/tasks/dependency-order.html
+- Task Locks: https://mise.jdx.dev/tasks/resource-locks.html
 - Task Caching: https://mise.jdx.dev/tasks/caching.html
 - Remote Cache Protocol: https://mise.jdx.dev/tasks/remote-cache-protocol.html
 - Monorepo Tasks: https://mise.jdx.dev/tasks/monorepo.html
@@ -40,9 +43,12 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Built-in Task Shell: https://mise.jdx.dev/tasks/builtin-shell.html
 - Tool Options: https://mise.jdx.dev/dev-tools/tool-options.html
 - Agents, the built-in `mise` skill, and docs as Markdown (`llms.txt`): https://mise.jdx.dev/agents.html
+- Agent Shell Setup (plugins for Claude Code, Codex, Copilot CLI, Cursor, OpenCode, Pi): https://mise.jdx.dev/agents/shells.html
 - Bootstrap: https://mise.jdx.dev/bootstrap.html
 - Set Up A Machine: https://mise.jdx.dev/bootstrap/setup.html
 - Remote Bootstrap: https://mise.jdx.dev/bootstrap/remote.html
+- Remote Bootstrap Of Several Hosts (sudo, rolling apply): https://mise.jdx.dev/bootstrap/remote-fleet.html
+- Remote Provisioning (hosts that start with only root): https://mise.jdx.dev/bootstrap/remote-provisioning.html
 - Bootstrap Packages: https://mise.jdx.dev/bootstrap/packages/
 - Bootstrap Homebrew: https://mise.jdx.dev/bootstrap/packages/brew.html
 - Bootstrap Shell Activation: https://mise.jdx.dev/bootstrap/shell.html
@@ -55,6 +61,8 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Bootstrap Files: https://mise.jdx.dev/bootstrap/files.html
 - Bootstrap Repos: https://mise.jdx.dev/bootstrap/repos.html
 - Dotfiles: https://mise.jdx.dev/dotfiles.html
+- Dotfile Targets, Symlinks, And Windows: https://mise.jdx.dev/dotfiles/targets.html
+- Dotfile Templates: https://mise.jdx.dev/dotfiles/content.html
 - Dotfile Merge And Edit Entries: https://mise.jdx.dev/dotfiles/edits.html
 - Dotfile Groups: https://mise.jdx.dev/dotfiles/groups.html
 - Dotfiles History: https://mise.jdx.dev/dotfiles/history.html
@@ -63,6 +71,7 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - Install Layout: https://mise.jdx.dev/dev-tools/install-layout.html
 - Java: https://mise.jdx.dev/lang/java.html
 - Security: https://mise.jdx.dev/security.html
+- Minimum Release Age: https://mise.jdx.dev/security/release-age.html
 - Sandboxing: https://mise.jdx.dev/sandboxing.html
 - Continuous Integration: https://mise.jdx.dev/continuous-integration.html
 - Errors: https://mise.jdx.dev/errors.html
@@ -80,6 +89,8 @@ Use these official docs when exact behavior, flags, or current defaults matter:
 - `mise mcp`: https://mise.jdx.dev/mcp.html
 - CLI Reference: https://mise.jdx.dev/cli/
 - Lockfiles: https://mise.jdx.dev/dev-tools/mise-lock.html
+- Strict Lockfile Mode, Platforms, And CI: https://mise.jdx.dev/dev-tools/lock-ci.html
+- Verifying Installed Tools: https://mise.jdx.dev/dev-tools/verify-tools.html
 - GitHub Action (`jdx/mise-action`): https://github.com/jdx/mise-action
 - `mise bootstrap`: https://mise.jdx.dev/cli/bootstrap.html
 - `mise lock`: https://mise.jdx.dev/cli/lock.html

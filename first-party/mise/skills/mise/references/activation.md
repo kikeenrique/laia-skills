@@ -39,7 +39,7 @@ To manage these snippets declaratively as part of machine setup, use `[bootstrap
 
 To register `packslip:` tools' completions, `mise activate zsh` runs `compinit -i` itself when `compdef` is not defined yet. With a plugin manager that defers `compinit` (zinit, …), set `packslip.compinit = false` (`MISE_PACKSLIP_COMPINIT`, 2026.11.14) so mise waits for a later prompt where `compdef` exists instead.
 
-Tools from other backends complete too with `[completions]` (2026.12.9, needs `experimental = true`): each key is a command (not a tool), the value the command line that prints its completion script, with `{shell}` standing for `bash`, `zsh`, `fish`, or `powershell`:
+Tools from other backends complete too with `[completions]` (2026.12.9, needs `experimental = true`): each key is a command (not a tool), the value usually the command line that prints its completion script, with `{shell}` standing for `bash`, `zsh`, `fish`, or `powershell`:
 
 ```toml
 [completions]
@@ -50,6 +50,19 @@ old-tool = false   # turn a command's completions off, declared or shipped by a 
 ```
 
 With mise activated, the command completes while an active tool provides it, with the version active in the current directory; without activation, `mise completion zsh --tool kubectl --install` writes a completion file. An entry does nothing until a tool provides the command, so declare commands once in global config; files combine per command and the nearest wins. Tools installed by registry shorthand (`kubectl`, `uv`) whose registry entry has `completions` need no entry; a tool named by backend (`aqua:kubernetes/kubernetes/kubectl`) does. Order per command and shell: `[completions]`, then what a packslip release ships, then the registry. `run` must start with an executable of the tool itself; mise runs it without a shell, only when the shell completes the command, and caches the script per tool version. Safe mode ignores project `[completions]`.
+
+A tool that ships its completion scripts in its archive takes `file`, or `files` when the names differ by shell (2026.12.20), instead of `run`; mise then reads the script without running the tool:
+
+```toml
+[completions]
+hyperfine = { file = "autocomplete/hyperfine.{shell}", shells = ["bash", "fish"] }
+
+[completions.mytool.files]   # only the listed shells
+fish = "complete/mytool.fish"
+zsh = "complete/_mytool"
+```
+
+Paths are relative to the directory of the real executable (symlinks followed) and must stay inside the tool's installation. When the active version lacks the file, the shell keeps its previous completion. Older mise rejects the **whole config** that holds a `file`/`files` entry, even with `experimental` off, so upgrade everyone before committing one to a shared `mise.toml`, or keep it in your global config.
 
 ## Shims
 
