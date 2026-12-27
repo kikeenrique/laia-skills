@@ -1,0 +1,26 @@
+Reason: Pass source locations with public API, as modernize-tests does
+Date: 2026-12-27
+
+diff --git a/references/writing-better-tests.md b/references/writing-better-tests.md
+index 4a7d0a3..c4ca673 100644
+--- a/references/writing-better-tests.md
++++ b/references/writing-better-tests.md
+@@ -236,14 +236,15 @@ Now Swift Testing will use the friendlier string wherever the enum cases appear.
+ 
+ ## Writing good verification methods
+ 
+-Verification methods wrap multiple expectations to make other tests easier. When writing these, make sure to use `SourceLocation` and the `#_sourceLocation` macro so that any failed expectations print messages about the test where they failed rather than a location inside the verification method.
++Verification methods wrap multiple expectations to make other tests easier. When writing these, make sure to take the caller's location and pass it on as a `SourceLocation`, so that any failed expectations print messages about the test where they failed rather than a location inside the verification method.
+ 
+-**Important:** Right now the `#_sourceLocation` macro requires the underscore.
++**Important:** Use only public API: don't introduce the underscored `#_sourceLocation` macro. Where a project already uses it, leave it.
+ 
+ For example:
+ 
+ ```swift
+-func verifyDivision(_ result: (quotient: Int, remainder: Int), expectedQuotient: Int, expectedRemainder: Int, sourceLocation: SourceLocation = #_sourceLocation) {
++func verifyDivision(_ result: (quotient: Int, remainder: Int), expectedQuotient: Int, expectedRemainder: Int, fileID: String = #fileID, filePath: String = #filePath, line: Int = #line, column: Int = #column) {
++    let sourceLocation = SourceLocation(fileID: fileID, filePath: filePath, line: line, column: column)
+     #expect(result.quotient == expectedQuotient, sourceLocation: sourceLocation)
+     #expect(result.remainder == expectedRemainder, sourceLocation: sourceLocation)
+ }
