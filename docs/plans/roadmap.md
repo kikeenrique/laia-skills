@@ -10,7 +10,7 @@ In priority order.
 | # | Task | Who | Notes |
 |---|---|---|---|
 | 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
-| 2 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-26: mise v2026.12.19, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
+| 2 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-27: mise v2026.12.20, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 | 3 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Keep-list and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-26, for Claude Opus 5.6. |
 
 ### Known, not planned
@@ -109,6 +109,7 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-26 | **Four third-party sources upgraded** (`platform-design-skills`, `wshobson/agents`, `awesome-copilot`, `tonytins/skills`). None of the installed skills changed. |
 | 2026-12-26 | **mise skill re-checked against v2026.12.19**: 11 files updated, with corrections to upgrade pull requests, Nix flakes, trust, dotfiles and PyPI registries. |
 | 2026-12-26 | **`upgrade` no longer erases other edits.** It refuses to start while anything outside `tmp/` is uncommitted. Files changed outside the skill during a re-check are kept and listed, and `--commit` then waits. Before, they were put back, whoever made them. |
+| 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.0. |
 
 ## Skill discovery check (2026-12-20)
 
