@@ -223,7 +223,8 @@ public struct Installer {
         }
         try FileManager.default.createDirectory(at: hub, withIntermediateDirectories: true)
         let staging = hub.appendingPathComponent(".laiaskills-staging-\(skill.name)-\(UUID().uuidString.prefix(8))")
-        defer { try? FileManager.default.removeItem(at: staging) }
+        let cleanup = ExitCleanup.atExit.register { try? FileManager.default.removeItem(at: staging) }
+        defer { cleanup.finish() }
 
         var record: InstallState.Record
         if workingTree {

@@ -84,7 +84,8 @@ public enum Patches {
     public static func fit(_ patches: [SkillPatch], gitDirectory: URL, commit: String, path: String,
                            scratch: URL) throws -> [(patch: SkillPatch, fit: PatchFit)] {
         let folder = scratch.appendingPathComponent(".laiaskills-patch-check-\(UUID().uuidString.prefix(8))")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let cleanup = ExitCleanup.atExit.register { try? FileManager.default.removeItem(at: folder) }
+        defer { cleanup.finish() }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         _ = try Exporter.export(Pin(gitDirectory: gitDirectory, commit: commit, path: path, tree: "", tag: nil), to: folder)
 

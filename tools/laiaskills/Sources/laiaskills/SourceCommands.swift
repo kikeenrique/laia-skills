@@ -115,8 +115,11 @@ func addChosen(_ chosen: [(name: String, path: String)], available: [(name: Stri
     if install {
         let context = try Context(options)
         var installer = Installer(repo: context.repo, environment: context.environment)
-        for skill in try select(names, from: context.skills) {
-            try installer.install(skill, allowForeignMigration: replacing.contains(skill.name))
+        // After Ctrl-C the skills stay added, and `sync` installs the rest.
+        try Interruption.shared.handled {
+            for skill in try select(names, from: context.skills) {
+                try installer.install(skill, allowForeignMigration: replacing.contains(skill.name))
+            }
         }
     }
     return names

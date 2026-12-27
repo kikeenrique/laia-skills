@@ -51,10 +51,7 @@ import Darwin
         defer { _ = try? setup.fixture.write("ssh/go-on", "") }
 
         try runOnTerminal(setup, [command, url], interruptOnce: "ssh/waiting", status: 130)
-        let transport = try #require(pid_t(setup.fixture.read("ssh/waiting").trimmingCharacters(in: .whitespacesAndNewlines)))
-        // In a container whose first process doesn't collect ended orphans, it stays as a zombie (state Z).
-        let state = (try? String(contentsOfFile: "/proc/\(transport)/stat", encoding: .utf8)) ?? ""
-        #expect(kill(transport, 0) != 0 || state.contains(") Z "), "git is still running after the command ended: \(state)")
+        try expectEnded(setup, "ssh/waiting")
         #expect(try RepoState(setup) == before)
         #expect(!setup.fixture.exists("repo/tmp/laiaskills-browse"))
         for lock in ["index.lock", "config.lock"] { #expect(!setup.fixture.exists("repo/.git/\(lock)")) }
@@ -74,6 +71,101 @@ import Darwin
         try runOnTerminal(setup, ["add", url], interruptOnce: "ssh/waiting", status: 130)
         #expect(try RepoState(setup) == before)
         #expect(try setup.fixture.git("rev-parse", "mine", in: gitFolder) == mine)
+    }
+
+    // MARK: while upgrade works, or add installs
+
+    @Test(arguments: ["checkout", "blob"])
+    func whileUpgradeWorksPutsThePinBack(_ gitCommand: String) throws {
+        let setup = try SkillsRepoFixture()
+        #expect(try laiaskills(setup, "sync", "--yes").status == 0)
+        let before = try RepoState(setup)
+        try runOnTerminal(setup, ["upgrade", "beta", "--yes"], interruptOnce: "waiting", status: 130,
+                          environment: try gitThatWaits(setup, at: gitCommand))
+        #expect(try RepoState(setup) == before)
+        #expect(try leftovers(setup) == [])
+
+        #expect(try laiaskills(setup, "upgrade", "beta", "--yes", "--commit").status == 0)
+        #expect(try lastSubject(setup) == "chore(third-party): bump o__beta to v1.1.0")
+    }
+
+    @Test func whileUpgradeWorksKeepsEditsInTheSource() throws {
+        let setup = try SkillsRepoFixture()
+        #expect(try laiaskills(setup, "sync", "--yes").status == 0)
+        try setup.fixture.write("repo/third-party/o__beta/MINE.md", "mine")
+        let file = try setup.fixture.git("ls-files", in: "repo/third-party/o__beta").split(separator: "\n").first { $0.contains("README") }
+        let edited = "repo/third-party/o__beta/\(try #require(file))"
+        try setup.fixture.write(edited, "mine")
+        try runOnTerminal(setup, ["upgrade", "beta", "--yes"], interruptOnce: "waiting", status: 130,
+                          environment: try gitThatWaits(setup, at: "blob"))
+        #expect(try setup.fixture.read(edited) == "mine")
+        #expect(setup.fixture.exists("repo/third-party/o__beta/MINE.md"))
+        #expect(try setup.fixture.git("diff", "--cached", "--name-only", in: "repo").isEmpty)
+    }
+
+    @Test func whileTheAgentWorksStopsItAndKeepsItsEdits() throws {
+        let setup = try SkillsRepoFixture()
+        try addFirstPartyUpstream(setup, validatorExit: 0)
+        let agent = setup.fixture.url("agent.sh")
+        try (String(contentsOf: agent, encoding: .utf8) + """
+
+        echo $$ > "\(setup.fixture.url("writing").path)" && mv "\(setup.fixture.url("writing").path)" "\(setup.fixture.url("waiting").path)"
+        while [ -d "\(setup.repo.path)" ]; do sleep 0.05; done
+
+        """).write(to: agent, atomically: true, encoding: .utf8)
+
+        try runOnTerminal(setup, ["upgrade", "first-party/alpha/upstream", "--yes"], interruptOnce: "waiting", status: 130)
+        try expectEnded(setup, "waiting")
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo") == "M first-party/alpha/skills/alpha/SKILL.md")
+        #expect(try setup.fixture.git("diff", "--cached", "--name-only", in: "repo").isEmpty)
+        #expect(!setup.fixture.exists("repo/.git/laiaskills/pending.json"))
+    }
+
+    @Test func whileAddInstallsLeavesASkillThatSyncFinishes() throws {
+        let setup = try SkillsRepoFixture()
+        let url = try gammaOrigin(setup)
+        try runOnTerminal(setup, ["add", url, "--skill", "gamma"], interruptOnce: "waiting", status: 130,
+                          environment: try gitThatWaits(setup, at: "blob"))
+        #expect(try leftovers(setup) == [])
+
+        #expect(try laiaskills(setup, "sync", "--yes").status == 0)
+        #expect(setup.fixture.exists("home/.agents/skills/gamma/SKILL.md"))
+        #expect(try laiaskills(setup, "commit", "--yes").status == 0)
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
+    }
+
+    /// A PATH whose `git` stops once, at the first use of `command`, after writing its process id to `waiting`.
+    private func gitThatWaits(_ setup: SkillsRepoFixture, at command: String) throws -> [String: String] {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        let git = try Shell.run(["which", "git"]).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let folder = setup.fixture.url("bin").path
+        let script = try setup.fixture.write("bin/git", """
+        #!/bin/sh
+        for word; do
+            if [ "$word" = \(command) ] && mkdir "\(folder)/once" 2>/dev/null; then
+                echo $$ > "\(folder)/writing" && mv "\(folder)/writing" "\(setup.fixture.url("waiting").path)"
+                while [ -d "\(folder)" ]; do sleep 0.05; done
+            fi
+        done
+        exec "\(git)" "$@"
+
+        """)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return ["PATH": "\(folder):\(path)"]
+    }
+
+    /// Temporary folders `laiaskills` left next to the installed skills.
+    private func leftovers(_ setup: SkillsRepoFixture) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: setup.fixture.url("home/.agents/skills").path)
+            .filter { $0.hasPrefix(".laiaskills-") }
+    }
+
+    /// Checks that the process whose id is in `file` has ended. In a container whose first process doesn't collect
+    /// ended orphans, it stays as a zombie (state Z).
+    private func expectEnded(_ setup: SkillsRepoFixture, _ file: String) throws {
+        let process = try #require(pid_t(setup.fixture.read(file).trimmingCharacters(in: .whitespacesAndNewlines)))
+        let state = (try? String(contentsOfFile: "/proc/\(process)/stat", encoding: .utf8)) ?? ""
+        #expect(kill(process, 0) != 0 || state.contains(") Z "), "still running after the command ended: \(state)")
     }
 
     /// `gammaOrigin` over ssh, with a script for ssh that runs git's command on this machine. Connection number
@@ -121,7 +213,7 @@ private struct TerminalError: Error, CustomStringConvertible {
 /// cleanups and then waits for the lock on stdin, which Noora's read holds on another thread until a key is typed.
 private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ steps: [(text: String, keys: String)] = [],
                            interruptOnce: String? = nil, deletesLast: String? = nil, status expected: Int32 = 0,
-                           timeoutSeconds: Int = 180) throws {
+                           environment: [String: String] = [:], timeoutSeconds: Int = 180) throws {
     var terminal: Int32 = -1, childEnd: Int32 = -1
     var name = [CChar](repeating: 0, count: 128)
     guard openpty(&terminal, &childEnd, &name, nil, nil) == 0 else { throw TerminalError(description: "openpty failed: \(errno)") }
@@ -148,7 +240,7 @@ private func runOnTerminal(_ setup: SkillsRepoFixture, _ arguments: [String], _ 
     // one. A shell opens it, because on macOS posix_spawn's own file actions don't have that effect.
     let device = name.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
     let command = ["sh", "-c", #"exec "$@" <"$0" >"$0" 2>&1"#, device, "env"]
-        + isolatedEnvironment(setup) + ["TERM=xterm", binary.path] + arguments + ["--repo", setup.repo.path]
+        + isolatedEnvironment(setup, environment) + ["TERM=xterm", binary.path] + arguments + ["--repo", setup.repo.path]
     var argv = command.map { strdup($0) } + [nil]
     defer { argv.forEach { free($0) } }
     var pid = pid_t()

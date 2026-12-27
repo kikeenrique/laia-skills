@@ -5,11 +5,11 @@ import Glibc
 import Darwin
 #endif
 
-/// Ctrl-C while git changes the repo. git has a process group of its own, so Ctrl-C doesn't reach it, and it would
-/// go on after this process ended. Inside `handled`, Ctrl-C first stops git and then exits, which runs
+/// Ctrl-C while git or the re-check agent works. They have process groups of their own, so Ctrl-C doesn't reach
+/// them, and they would go on after this process ended. Inside `handled`, Ctrl-C first stops them and then exits, which runs
 /// `ExitCleanup.atExit`; Noora's own handler would call `exit` at once, inside the signal handler.
-final class Interruption: @unchecked Sendable {
-    static let shared = Interruption()
+public final class Interruption: @unchecked Sendable {
+    public static let shared = Interruption()
     /// The signals Noora handles.
     private static let signals = [SIGINT, SIGTERM, SIGQUIT, SIGHUP]
 
@@ -31,7 +31,7 @@ final class Interruption: @unchecked Sendable {
     }
 
     /// Runs `work` with the signals handled here. Calls may overlap, as they do in parallel tests.
-    func handled<Value>(_ work: () throws -> Value) rethrows -> Value {
+    public func handled<Value>(_ work: () throws -> Value) rethrows -> Value {
         unlessExiting {
             depth += 1
             guard depth == 1, signalPipe >= 0 else { return }

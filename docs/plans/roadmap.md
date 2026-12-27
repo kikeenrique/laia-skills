@@ -9,7 +9,7 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. When a toolchain ships the fix, update the `replay` troubleshooting entry. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
+| 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch. #5465 was pointed at the PR in a comment on 2026-11-09. Optionally ask `mattt/Replay` to fail download tasks with an error on non-Darwin. |
 | 2 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-27: mise v2026.12.20, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 | 3 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Keep-list and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-26, for Claude Opus 5.6. |
 
@@ -103,13 +103,14 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-23 | **Ctrl-C in a menu cleans up.** `add` takes the new source out again and `browse` deletes its download at once (`ExitCleanup`, run by `atexit`). Three tests press Ctrl-C on a pseudo-terminal. |
 | 2026-12-26 | **Documentation skills checked with Codex again**, one trial per case. Of five requests that should load a skill, `swift-docc` loaded alone, the README request loaded `documentation` with `documentation-writer`, and the runbook, guide and CLI audit requests loaded nothing. No request loaded a skill by mistake; two controls were inconclusive. On 2026-12-20 four such requests all missed. Claude Code verified the same cases on 2026-12-22 and 2026-12-23. |
 | 2026-12-26 | **`swiftui-expert-skill` uses the installed `xctrace` skill** instead of exporting Xcode's skills to `/tmp` (patch 0006). |
-| 2026-12-26 | **Ctrl-C while `add` or `browse` downloads cleans up.** git kept running after the command had ended and staged the new submodule without a `skills.json` entry. Ctrl-C now stops git first and then undoes the change (`Interruption`), and exits with status 130. Not covered by a test: a git that ignores SIGTERM. Ctrl-C during `upgrade`, or while `add` installs the skills, is unchanged. |
+| 2026-12-26 | **Ctrl-C while `add` or `browse` downloads cleans up.** git kept running after the command had ended and staged the new submodule without a `skills.json` entry. Ctrl-C now stops git first and then undoes the change (`Interruption`), and exits with status 130. Not covered by a test: a git that ignores SIGTERM. |
 | 2026-12-26 | **Fourth prompt audit applied**: 11 fixes to the global rules, the `visionos-engineer` agent, `AGENTS.md`, the re-check prompt and six skills. The effect on real tasks was not measured. |
 | 2026-12-26 | **Reports of finished work have headings.** The global rules ask for Done, Decisions and Pending, installed for the four agents. |
 | 2026-12-26 | **Four third-party sources upgraded** (`platform-design-skills`, `wshobson/agents`, `awesome-copilot`, `tonytins/skills`). None of the installed skills changed. |
 | 2026-12-26 | **mise skill re-checked against v2026.12.19**: 11 files updated, with corrections to upgrade pull requests, Nix flakes, trust, dotfiles and PyPI registries. |
 | 2026-12-26 | **`upgrade` no longer erases other edits.** It refuses to start while anything outside `tmp/` is uncommitted. Files changed outside the skill during a re-check are kept and listed, and `--commit` then waits. Before, they were put back, whoever made them. |
 | 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.1. |
+| 2026-12-28 | **Ctrl-C during `upgrade` undoes it.** Before, the new pin stayed staged without a record, so `commit` did not know about it, and git and the re-check agent went on running. Now both stop, the source in progress goes back to its old version, and unsaved edits are kept. Ctrl-C while `add` installs leaves the skill added, for `sync` to install, and no temporary folders. |
 
 ## Skill discovery check (2026-12-20)
 

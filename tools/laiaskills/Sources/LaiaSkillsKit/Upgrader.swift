@@ -94,6 +94,22 @@ public enum Upgrader {
         try Git(repo).run("add", plan.source.path)
     }
 
+    /// Puts back the pin and the patches `Patches.review` deleted. Everything was committed before the upgrade
+    /// started, so what HEAD has is what was there. Edits to the skill stay: they may not be only the agent's.
+    /// - Parameter wasClean: whether the submodule had no edits of its own. Only then are files that a stopped
+    ///   checkout left half changed overwritten.
+    public static func undo(_ plan: UpgradePlan, repo: URL, wasClean: Bool) throws {
+        let source = Git(repo.appendingPathComponent(plan.source.path))
+        let halfDone = try source.run("rev-parse", "HEAD") != plan.toCommit
+        try source.run(["checkout", "--quiet"] + (wasClean && halfDone ? ["--force"] : []) + [plan.fromCommit])
+        try Git(repo).run("add", plan.source.path)
+        for skill in plan.skills {
+            let folder = Patches.path(for: skill)
+            let deleted = try Git(repo).run("diff", "--name-only", "--diff-filter=D", "HEAD", "--", folder).split(separator: "\n")
+            if !deleted.isEmpty { try Git(repo).run(["checkout", "--quiet", "HEAD", "--"] + deleted.map(String.init)) }
+        }
+    }
+
     /// Turns command-line targets (skill names or submodule paths) into sources.
     public static func sources(for targets: [String], repo: Repository, submodules: [Submodule],
                                skills: [ResolvedSkill]) throws -> [Submodule] {

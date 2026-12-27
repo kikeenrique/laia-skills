@@ -119,7 +119,8 @@ public enum Shell {
     public static func runAttached(_ arguments: [String], in directory: URL? = nil, timeoutMinutes: Int) throws -> Int32 {
         let process = makeProcess(arguments, in: directory)
         process.standardInput = FileHandle.nullDevice
-        try process.run()
+        let child = try Interruption.shared.start(process)
+        defer { Interruption.shared.ended(child) }
         let finished = onDedicatedThread { process.waitUntilExit() }
         if finished.wait(timeout: .now() + .seconds(timeoutMinutes * 60)) == .timedOut {
             process.terminate()

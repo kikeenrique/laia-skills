@@ -63,47 +63,53 @@ struct UpgradeCommand: ParsableCommand {
         var conflicted: [String] = []
         var outside: [String] = []
         for plan in plans {
-            try Upgrader.apply(plan, repo: context.repo.root)
+            let source = Git(context.repo.root.appendingPathComponent(plan.source.path))
+            let wasClean = try source.run("status", "--porcelain").isEmpty
+            let undo = ExitCleanup.atExit.register { Self.undo(plan, repo: context.repo.root, wasClean: wasClean, ui: ui) }
+            defer { undo.cancel() } // An error leaves things for inspection; only Ctrl-C undoes them.
+            try Interruption.shared.handled {
+                try Upgrader.apply(plan, repo: context.repo.root)
 
-            // Re-test local patches on the new version, then reinstall skills whose files come from this pin.
-            let refreshed = try Context(options)
-            var installer = Installer(repo: refreshed.repo, environment: refreshed.environment)
-            var dropped: [String] = []
-            for skill in refreshed.skills where plan.skills.contains(skill.name) {
-                if let problem = skill.problem {
-                    problems.append("\(skill.name): \(problem) — fix skills.json before committing")
-                    continue
+                // Re-test local patches on the new version, then reinstall skills whose files come from this pin.
+                let refreshed = try Context(options)
+                var installer = Installer(repo: refreshed.repo, environment: refreshed.environment)
+                var dropped: [String] = []
+                for skill in refreshed.skills where plan.skills.contains(skill.name) {
+                    if let problem = skill.problem {
+                        problems.append("\(skill.name): \(problem) — fix skills.json before committing")
+                        continue
+                    }
+                    let review = try Patches.review(skill, repo: refreshed.repo.root, scratch: installer.hub)
+                    dropped += review.dropped
+                    for path in review.dropped { ui.info("\(skill.name): dropped \(path); \(plan.toLabel) already contains it.") }
+                    if !review.conflicts.isEmpty {
+                        conflicted.append(skill.name)
+                        problems += review.conflicts.map { "\(skill.name): patch no longer applies — \($0)" }
+                        continue
+                    }
+                    if !skill.entry.isDisabled { try installer.install(skill) }
                 }
-                let review = try Patches.review(skill, repo: refreshed.repo.root, scratch: installer.hub)
-                dropped += review.dropped
-                for path in review.dropped { ui.info("\(skill.name): dropped \(path); \(plan.toLabel) already contains it.") }
-                if !review.conflicts.isEmpty {
-                    conflicted.append(skill.name)
-                    problems += review.conflicts.map { "\(skill.name): patch no longer applies — \($0)" }
-                    continue
-                }
-                if !skill.entry.isDisabled { try installer.install(skill) }
-            }
 
-            var recheck: PendingChange.Recheck?
-            if plan.plugin != nil {
-                if noAgent {
-                    recheck = .skipped
-                } else {
-                    let config = try RecheckConfig.load(repo: context.repo.root)
-                    ui.info("Re-checking \(plan.plugin!) against \(plan.upstreamName) \(plan.toLabel) with \(config.agent)…")
-                    let result = try Rechecker.run(plan: plan, repo: context.repo.root, config: config)
-                    recheck = result.outcome
-                    outside += result.outside
-                    ui.info(result.changed.isEmpty ? "No skill changes needed." : "Updated \(result.changed.count) skill files (staged).")
+                var recheck: PendingChange.Recheck?
+                if plan.plugin != nil {
+                    if noAgent {
+                        recheck = .skipped
+                    } else {
+                        let config = try RecheckConfig.load(repo: context.repo.root)
+                        ui.info("Re-checking \(plan.plugin!) against \(plan.upstreamName) \(plan.toLabel) with \(config.agent)…")
+                        let result = try Rechecker.run(plan: plan, repo: context.repo.root, config: config)
+                        recheck = result.outcome
+                        outside += result.outside
+                        ui.info(result.changed.isEmpty ? "No skill changes needed." : "Updated \(result.changed.count) skill files (staged).")
+                    }
                 }
+                try PendingChanges.record(
+                    PendingChange(kind: .upgrade, skills: plan.skills, source: plan.source.path, from: plan.fromLabel,
+                                  to: plan.toLabel, plugin: plan.plugin, recheck: recheck,
+                                  droppedPatches: dropped.isEmpty ? nil : dropped),
+                    repo: context.repo.root
+                )
             }
-            try PendingChanges.record(
-                PendingChange(kind: .upgrade, skills: plan.skills, source: plan.source.path, from: plan.fromLabel,
-                              to: plan.toLabel, plugin: plan.plugin, recheck: recheck,
-                              droppedPatches: dropped.isEmpty ? nil : dropped),
-                repo: context.repo.root
-            )
         }
         if !outside.isEmpty {
             problems.append("changed outside the skill during the re-check, by the agent or someone else, and kept: "
@@ -127,6 +133,24 @@ struct UpgradeCommand: ParsableCommand {
         } else {
             ui.success("Upgraded and staged. Review with `git diff --cached`, then run `laiaskills commit`.")
         }
+    }
+
+    /// After Ctrl-C. Sources upgraded before `plan` are recorded, and stay staged for `laiaskills commit`.
+    private static func undo(_ plan: UpgradePlan, repo: URL, wasClean: Bool, ui: UI) {
+        let recorded = PendingChanges.load(repo: repo).changes.contains { $0.source == plan.source.path && $0.to == plan.toLabel }
+        guard !recorded else { return }
+        do {
+            try Upgrader.undo(plan, repo: repo, wasClean: wasClean)
+        } catch {
+            return ui.warning(["Could not put \(plan.source.path) back to \(plan.fromLabel): \(error)"])
+        }
+        var notes = ["\(plan.source.path) is back at \(plan.fromLabel)."]
+        if !plan.skills.isEmpty { notes.append("Run `laiaskills sync` to put its installed skills back too.") }
+        let edited = plan.plugin.flatMap { plugin in
+            try? Rechecker.uncommitted(repo: repo).filter { $0.hasPrefix("first-party/\(plugin)/skills/") }
+        } ?? []
+        if !edited.isEmpty { notes.append("Kept, for you to commit or undo: \(list(edited)).") }
+        ui.warning(notes)
     }
 
     private static func list(_ paths: [String]) -> String {
