@@ -109,7 +109,7 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-26 | **Four third-party sources upgraded** (`platform-design-skills`, `wshobson/agents`, `awesome-copilot`, `tonytins/skills`). None of the installed skills changed. |
 | 2026-12-26 | **mise skill re-checked against v2026.12.19**: 11 files updated, with corrections to upgrade pull requests, Nix flakes, trust, dotfiles and PyPI registries. |
 | 2026-12-26 | **`upgrade` no longer erases other edits.** It refuses to start while anything outside `tmp/` is uncommitted. Files changed outside the skill during a re-check are kept and listed, and `--commit` then waits. Before, they were put back, whoever made them. |
-| 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.0. |
+| 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.1. |
 
 ## Skill discovery check (2026-12-20)
 
