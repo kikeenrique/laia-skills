@@ -111,6 +111,7 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-26 | **`upgrade` no longer erases other edits.** It refuses to start while anything outside `tmp/` is uncommitted. Files changed outside the skill during a re-check are kept and listed, and `--commit` then waits. Before, they were put back, whoever made them. |
 | 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.1. |
 | 2026-12-28 | **Ctrl-C during `upgrade` undoes it.** Before, the new pin stayed staged without a record, so `commit` did not know about it, and git and the re-check agent went on running. Now both stop, the source in progress goes back to its old version, and unsaved edits are kept. Ctrl-C while `add` installs leaves the skill added, for `sync` to install, and no temporary folders. |
+| 2026-12-28 | **UI tests in Swift Testing confirmed** on Xcode 27.3 with a small app in the iOS 27.3 simulator: the test drove the app through XCUIAutomation. `swift-testing-pro` now also passes source locations with public API, as Apple's `modernize-tests` does (patch 0003). |
 
 ## Skill discovery check (2026-12-20)
 

@@ -24,7 +24,7 @@ used most in past sessions or cover daily Swift work: `swift-testing-pro`, `mode
 | H1 | `visionos-engineer` captures screenshots with AXe, disabled since 2026-11-29 | Use `xcrun simctl io` for screenshots and video |
 | H2 | The re-check prompt still asks to quote long descriptions, a rule dropped from `AGENTS.md` on 2026-10-08 (`235e6d7`) | Remove the line |
 | H3 | The global rules say a background agent's edits are refused. Claude Code now runs every subagent in the background, and one made 20 edits on 2026-12-26 with none refused | Replace it: an agent that hits a refusal stops and reports |
-| H4 | `swift-testing-pro` says three times that Swift Testing can't do UI tests. Apple's `modernize-tests`, from Xcode 27.3, says it can and shows how | `swift-testing-pro` follows Apple's skill. Apple's web docs don't settle it, and no UI test was run |
+| H4 | `swift-testing-pro` says three times that Swift Testing can't do UI tests. Apple's `modernize-tests`, from Xcode 27.3, says it can and shows how | `swift-testing-pro` follows Apple's skill. Apple's web docs don't settle it; a UI test run on Xcode 27.3 on 2026-12-28 confirmed it |
 | H5 | `cupertino` maps a SwiftUI web view to `WKWebView`, though WebKit has a SwiftUI `WebView` from iOS 26; and it lists `UITableView` among deprecated APIs, which Apple's page says it is not | Correct both; bump the plugin |
 | H6 | The example fix in `swift-concurrency-pro` for duplicate downloads still downloads twice; its own `references/actors.md` has the right pattern | Store the in-flight task in the example |
 | M1 | The global rules hand every implementation task to a subagent. Opus 5.6 needs no push to delegate, and each agent reads the project again | Delegate large, separable work; small edits stay in the main session |
@@ -35,8 +35,8 @@ used most in past sessions or cover daily Swift work: `swift-testing-pro`, `mode
 
 **Flags (no edit):** the reply rules use fixed counts ("at most five items", "up to three facts"), which the
 guide advises against, but the owner set them on purpose the same day; `swift-testing-pro` only suggests
-sentence-style test names and uses `#_sourceLocation`, while `modernize-tests` prefers the first and avoids
-the second; `cupertino` states its verify-everything rule three times; `app-resizability` still leans on
+sentence-style test names, while `modernize-tests` prefers them (their conflict over `#_sourceLocation` was
+patched on 2026-12-28); `cupertino` states its verify-everything rule three times; `app-resizability` still leans on
 bold prohibitions; the flags of earlier audits stand, except the `/tmp` export in `trace-analysis.md`,
 patched on 2026-12-26.
 
