@@ -9,7 +9,7 @@ In priority order.
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, still no review or CI on 2026-11-15; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); answer the review from a fresh clone of the PR's branch, `fix-custom-protocol-downloads` in the owner's fork `kikeenrique/swift-corelibs-foundation`. #5465 was pointed at the PR in a comment on 2026-11-09. |
+| 1 | Upstream follow-ups | owner | Everything here is public, so each post needs the owner's OK. **corelibs fix:** swiftlang/swift-corelibs-foundation#5658 (open, no review yet; reviewer requested: `xbhatnag`; no conflicts with `main`): a maintainer must start CI (`@swift-ci please test`); a comment on 2026-12-28 asked for that and for a review. Answer the review from a fresh clone of the PR's branch, `fix-custom-protocol-downloads` in the owner's fork `kikeenrique/swift-corelibs-foundation`. #5465 was pointed at the PR in a comment on 2026-11-09. |
 | 2 | Re-check first-party pins as their upstreams release | tool + owner | All four current on 2026-12-27: mise v2026.12.20, cupertino v1.7.2, manzanero v0.5.0, Replay 1.1.2. When `check` shows one behind: `upgrade`, verify the re-checked skill, fix the README and `marketplace.json` descriptions if they quote the version (the re-check only edits the skill), then `commit` |
 | 3 | Re-run the prompt audit | tool + owner | At the next Claude model release, or after a large skill upgrade. Keep-list and flags in [prompt-audit.md](prompt-audit.md). Last pass: 2026-12-26, for Claude Opus 5.6. |
 
