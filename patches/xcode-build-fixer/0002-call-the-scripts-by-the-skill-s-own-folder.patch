@@ -1,0 +1,19 @@
+Reason: Call the scripts by the skill's own folder
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 3478161..70477fc 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -89,9 +89,9 @@ Before applying version pin changes:
+ 2. For each approved item, identify the exact files and locations to change.
+ 3. Apply the change.
+ 4. Verify the change compiles: run a quick `xcodebuild build` to confirm no errors were introduced.
+-5. After all approved changes are applied, re-benchmark using the same inputs from the original baseline:
++5. After all approved changes are applied, re-benchmark using the same inputs from the original baseline. `$SKILL_DIR` is the folder that holds this `SKILL.md`: replace it with the absolute path, and run the command from the project.
+    ```bash
+-   python3 scripts/benchmark_builds.py \
++   python3 "$SKILL_DIR/scripts/benchmark_builds.py" \
+      --project App.xcodeproj \
+      --scheme MyApp \
+      --configuration Debug \
