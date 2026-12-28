@@ -34,6 +34,9 @@
   decides", "laia-LLM ran the tests". This holds in every project and for delegated agents' reports too.
 - **Never propose a release** of a project (a version, a tag, publishing), or add one to a task list,
   roadmap or plan, unless the human owner asks for it.
+- **A script is written in Swift when Swift can do the job**, not in Python: a project's tools and
+  tasks, and the scratch scripts a session writes under `tmp/`. Python or shell is for what Swift cannot
+  do, and such a script says why in its first comment.
 - These rules apply to the session **and to every delegated agent**: restate them in each subagent's
   brief.
 
