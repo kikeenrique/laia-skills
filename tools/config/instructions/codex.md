@@ -1,3 +1,9 @@
+## Skills
+
+When an installed skill's name plausibly matches the task, open its `SKILL.md` and check its scope before
+proceeding, including for read-only requests and replies delivered only in chat. Apply the skill when its
+scope fits the task.
+
 ## RTK - Rust Token Killer (Codex CLI)
 
 **Usage**: Token-optimized CLI proxy for shell commands.
