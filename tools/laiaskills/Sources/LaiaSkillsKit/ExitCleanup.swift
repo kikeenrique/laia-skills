@@ -23,11 +23,6 @@ public final class ExitCleanup: @unchecked Sendable {
         public func finish() {
             owner.take(id)?()
         }
-
-        /// Forgets the cleanup without running it.
-        public func cancel() {
-            _ = owner.take(id)
-        }
     }
 
     private let lock = NSLock()

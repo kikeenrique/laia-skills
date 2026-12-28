@@ -284,8 +284,10 @@ non-interactively; the tool keeps control of git, validation, and committing.
    - Only files under `first-party/<plugin>/skills/` are staged. Anything else that changed meanwhile is
      listed and left as it is, because it may be a person's or another session's edit; `--commit` then
      leaves the commit to `laiaskills commit`.
-   - `tools/scripts/validate_skills.rb` must pass. If it fails, the run stops: the pin stays staged,
-     the agent's edits stay in the working tree (unstaged) for inspection, and nothing is committed.
+   - `tools/scripts/validate_skills.rb` must pass. If it fails, the pin and the agent's edits stay staged
+     and recorded: correct the skill, and `laiaskills commit` runs the validator again before committing.
+   - If the agent itself fails, or anything else stops the upgrade, the pin goes back and nothing is
+     recorded, as after Ctrl-C. Edits to the skill stay in the files.
    - If the agent changed nothing, the commit body records that the skill was re-checked against the tag
      and needed no changes.
 4. **Summarize and stage**: the skill's changes are staged and the number of changed files is printed.

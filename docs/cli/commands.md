@@ -50,8 +50,9 @@ first.
 - **It can start a paid agent session.** When a skill written here follows a project with a new version,
   Claude Code updates the skill. `--no-agent` skips this. If other files change while it works, the
   upgrade keeps and lists them. To upgrade only one, give its path: `first-party/mise/upstream`.
-- **Ctrl-C undoes the source it is working on**, and stops the agent. Sources already upgraded stay staged,
-  the agent's edits stay in the files, and `sync` puts installed copies back.
+- **Ctrl-C or an error undoes the source it is working on**, and stops the agent. Sources
+  already upgraded stay staged, the agent's edits stay in the files, and `sync` puts installed copies back.
+- **The updated skill may not pass the validator.** Correct it, then run `commit`, which checks it again.
 - **A patch may no longer fit.** The upgrade ends with an error and that skill keeps its old copy. Fix
   or delete the patch in `patches/<skill>/`, then run `sync` and `commit`.
 

@@ -112,6 +112,8 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-27 | **mise skill re-checked against v2026.12.20** (five reference files), and the disabled `axe` source moved to v2.4.1. |
 | 2026-12-28 | **Ctrl-C during `upgrade` undoes it.** Before, the new pin stayed staged without a record, so `commit` did not know about it, and git and the re-check agent went on running. Now both stop, the source in progress goes back to its old version, and unsaved edits are kept. Ctrl-C while `add` installs leaves the skill added, for `sync` to install, and no temporary folders. |
 | 2026-12-28 | **UI tests in Swift Testing confirmed** on Xcode 27.3 with a small app in the iOS 27.3 simulator: the test drove the app through XCUIAutomation. `swift-testing-pro` now also passes source locations with public API, as Apple's `modernize-tests` does (patch 0003). |
+| 2026-12-28 | **A failed `upgrade` no longer leaves a pin nobody knows about.** If the agent or anything else fails, the source goes back to its old version and edits to the skill are kept. If only the validator fails, the upgrade is recorded: correct the skill, and `commit` checks it again. |
+| 2026-12-28 | **Two old audit flags fixed.** Five Xcode build skills call their scripts by the skill's own folder, so they work from the project. `watchos` no longer says that ClockKit was removed in watchOS 11: the watchOS 27.3 SDK has it, marked for future deprecation. |
 
 ## Skill discovery check (2026-12-20)
 

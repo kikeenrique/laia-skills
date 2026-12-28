@@ -22,21 +22,21 @@ public struct RecheckResult: Sendable {
     public let outside: [String]
     /// Skill files the agent changed (now staged).
     public let changed: [String]
+    /// The validator's output when it failed; the outcome is then `.failed`.
+    public var failure: String?
 }
 
 public enum RecheckError: Error, CustomStringConvertible {
     case dirty(String, [String])
     case unknownAgent(String)
     case agentFailed(String, Int32)
-    case validationFailed(String)
 
     public var description: String {
         switch self {
         case let .dirty(folder, paths):
             return "\(folder) has uncommitted changes (\(paths.prefix(5).joined(separator: ", "))); commit or stash them first"
         case let .unknownAgent(agent): return "no command for agent `\(agent)` in \(RecheckConfig.file)"
-        case let .agentFailed(agent, status): return "\(agent) exited with status \(status); changes left unstaged for inspection"
-        case let .validationFailed(output): return "the skill validator failed after the re-check; changes left for inspection:\n\(output)"
+        case let .agentFailed(agent, status): return "\(agent) exited with status \(status)"
         }
     }
 }
@@ -75,12 +75,12 @@ public enum Rechecker {
         let touched = try dirtyPaths(git).subtracting(before)
         guard status == 0 else { throw RecheckError.agentFailed(config.agent, status) }
 
-        if let failure = try validate(repo) { throw RecheckError.validationFailed(failure) }
-
+        let failure = try validate(repo)
         let changed = touched.filter { $0.hasPrefix(skillsFolder) }.sorted()
         if !changed.isEmpty { try git.run("add", "--all", "--", skillsFolder) }
-        return RecheckResult(outcome: changed.isEmpty ? .unchanged : .changed,
-                             outside: touched.filter { !$0.hasPrefix(skillsFolder) && !$0.hasPrefix("tmp/") }.sorted(), changed: changed)
+        return RecheckResult(outcome: failure != nil ? .failed : changed.isEmpty ? .unchanged : .changed,
+                             outside: touched.filter { !$0.hasPrefix(skillsFolder) && !$0.hasPrefix("tmp/") }.sorted(),
+                             changed: changed, failure: failure)
     }
 
     static func renderPrompt(plan: UpgradePlan, plugin: String, repo: URL) throws -> String {

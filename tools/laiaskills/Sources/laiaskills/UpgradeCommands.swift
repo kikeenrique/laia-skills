@@ -62,11 +62,12 @@ struct UpgradeCommand: ParsableCommand {
         var problems: [String] = []
         var conflicted: [String] = []
         var outside: [String] = []
+        var invalid: [String] = []
         for plan in plans {
             let source = Git(context.repo.root.appendingPathComponent(plan.source.path))
             let wasClean = try source.run("status", "--porcelain").isEmpty
             let undo = ExitCleanup.atExit.register { Self.undo(plan, repo: context.repo.root, wasClean: wasClean, ui: ui) }
-            defer { undo.cancel() } // An error leaves things for inspection; only Ctrl-C undoes them.
+            defer { undo.finish() } // Also after an error. Does nothing once the upgrade is recorded.
             try Interruption.shared.handled {
                 try Upgrader.apply(plan, repo: context.repo.root)
 
@@ -100,6 +101,7 @@ struct UpgradeCommand: ParsableCommand {
                         let result = try Rechecker.run(plan: plan, repo: context.repo.root, config: config)
                         recheck = result.outcome
                         outside += result.outside
+                        if let failure = result.failure { invalid.append(failure) }
                         ui.info(result.changed.isEmpty ? "No skill changes needed." : "Updated \(result.changed.count) skill files (staged).")
                     }
                 }
@@ -124,6 +126,11 @@ struct UpgradeCommand: ParsableCommand {
                 """)
         }
 
+        if let failure = invalid.first {
+            throw CommandError("Upgraded and staged, but the skill validator fails. Correct the skill, then run "
+                + "`laiaskills commit`:\n\(failure)")
+        }
+
         if commit, !outside.isEmpty {
             throw CommandError("Upgraded and staged, but not committed: undo what you don't want of the changes above, "
                 + "then run `laiaskills commit`.")
@@ -135,7 +142,7 @@ struct UpgradeCommand: ParsableCommand {
         }
     }
 
-    /// After Ctrl-C. Sources upgraded before `plan` are recorded, and stay staged for `laiaskills commit`.
+    /// After Ctrl-C or an error. Sources upgraded before `plan` are recorded, and stay staged for `laiaskills commit`.
     private static func undo(_ plan: UpgradePlan, repo: URL, wasClean: Bool, ui: UI) {
         let recorded = PendingChanges.load(repo: repo).changes.contains { $0.source == plan.source.path && $0.to == plan.toLabel }
         guard !recorded else { return }
@@ -192,6 +199,9 @@ struct CommitCommand: ParsableCommand {
             let last = submodule.url.split(separator: "/").last.map(String.init) ?? submodule.path
             return (submodule.path, last.hasSuffix(".git") ? String(last.dropLast(4)) : last)
         })
+        if pending.changes.contains(where: { $0.recheck == .failed }), let failure = try Rechecker.skillValidator(repo.root) {
+            throw CommandError("The skill validator still fails; nothing was committed:\n\(failure)")
+        }
         let groups = Committer.plan(pending, upstreamNames: names)
         guard !groups.isEmpty else { throw CommitError.nothingPending }
 

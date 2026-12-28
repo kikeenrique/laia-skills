@@ -201,10 +201,11 @@ import LaiaSkillsTestSupport
         #expect(!(try Git(plugin.setup.repo).run("diff", "--cached", "--name-only").contains("skills.json")))
     }
 
-    @Test func reportsUnchangedAndFailsOnValidation() throws {
+    @Test func reportsUnchangedAndAFailedValidation() throws {
         let plugin = try PluginFixture()
         #expect(try plugin.recheck { _ in }.outcome == .unchanged)
-        #expect(throws: RecheckError.self) { try plugin.recheck({ _ in }, validate: { _ in "broken" }) }
+        let failed = try plugin.recheck({ _ in }, validate: { _ in "broken" })
+        #expect(failed.outcome == .failed && failed.failure == "broken")
     }
 
     @Test func commitsPluginWithVersionBumpAndLeavesOtherChangesStaged() throws {

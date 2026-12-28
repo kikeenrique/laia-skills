@@ -9,6 +9,8 @@ public struct PendingChange: Codable, Sendable, Equatable {
     /// Outcome of the automated re-check of a first-party skill after its upstream moved.
     public enum Recheck: String, Codable, Sendable {
         case changed, unchanged, skipped
+        /// The agent finished, but the skill validator failed: `commit` runs it again first.
+        case failed
     }
 
     public var kind: Kind

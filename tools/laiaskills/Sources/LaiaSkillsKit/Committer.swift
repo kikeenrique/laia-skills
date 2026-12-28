@@ -98,6 +98,7 @@ public enum Committer {
             switch change.recheck {
             case .changed?: recheck = "Skill updated by an automated re-check against \(upstream) \(change.to ?? "")."
             case .unchanged?: recheck = "Re-checked against \(upstream) \(change.to ?? "") by an automated re-check; no changes needed."
+            case .failed?: recheck = "Skill updated by an automated re-check against \(upstream) \(change.to ?? ""), then corrected by hand."
             default: recheck = "The skill was not re-checked automatically."
             }
             var body = "Re-pins \(change.source ?? "upstream") from \(change.from ?? "?") to \(change.to ?? "?"). \(recheck)"

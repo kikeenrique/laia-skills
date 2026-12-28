@@ -427,6 +427,23 @@ import Testing
         #expect(try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes").status == 0)
     }
 
+    @Test func upgradeThatFailsIsUndoneAndCanStartAgain() throws {
+        let setup = try SkillsRepoFixture()
+        try addFirstPartyUpstream(setup, validatorExit: 0)
+        let agent = setup.fixture.url("agent.sh")
+        let script = try String(contentsOf: agent, encoding: .utf8)
+        try "exit 3\n".write(to: agent, atomically: true, encoding: .utf8)
+
+        let failed = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes")
+        #expect(failed.status != 0)
+        #expect(failed.stderr.contains("exited with status 3"))
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
+        #expect(!setup.fixture.exists("repo/.git/laiaskills/pending.json"))
+
+        try script.write(to: agent, atomically: true, encoding: .utf8)
+        #expect(try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit").status == 0)
+    }
+
     @Test func upgradeStopsWhenTheValidatorFails() throws {
         let setup = try SkillsRepoFixture()
         try addFirstPartyUpstream(setup, validatorExit: 1)
@@ -435,7 +452,16 @@ import Testing
         let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
         #expect(upgrade.status != 0)
         #expect(upgrade.stderr.contains("validator"))
+        #expect(try laiaskills(setup, "commit", "--yes").status != 0)
         #expect(try setup.fixture.git("rev-parse", "HEAD", in: "repo") == head)
+
+        // Corrected by hand. The stand-in validator always fails, so replace it.
+        try setup.fixture.write("repo/tools/scripts/validate_skills.rb", "exit 0\n")
+        try setup.fixture.write("repo/first-party/alpha/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha.\n---\ncorrected\n")
+        #expect(try laiaskills(setup, "commit", "--yes").status == 0)
+        #expect(try setup.fixture.git("log", "-1", "--format=%b", in: "repo").contains("then corrected by hand"))
+        #expect(try setup.fixture.git("show", "HEAD:first-party/alpha/skills/alpha/SKILL.md", in: "repo").contains("corrected"))
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo") == "M tools/scripts/validate_skills.rb")
     }
 
     // MARK: Read-only commands

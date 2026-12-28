@@ -143,8 +143,8 @@ Five reviewers each read one batch; their reports (kept untracked in `tmp/prompt
 **Flags (no edit):** `swift-concurrency`'s default `Task { @concurrent in … MainActor.run }` pattern is
 stated more strongly than in `swift-concurrency-pro` and `swiftui-pro` (resolved in the third audit, M6); `xctrace` claims
 "any profiling or optimization work"; the `xcode-build-*` scripts are called relative to the user's
-project rather than the skill; the `watchos` patch's "ClockKit removed in watchOS 11" isn't confirmed by
-cupertino; capture and screenshot examples in `protocol-reverse-engineering`, `axe`, and `ios-simulator`
+project rather than the skill, and the `watchos` patch's "ClockKit removed in watchOS 11" isn't confirmed by
+cupertino (both fixed on 2026-12-28); capture and screenshot examples in `protocol-reverse-engineering`, `axe`, and `ios-simulator`
 write to the project root; `cupertino` lists `UITableView` among deprecated APIs; replay's corelibs note
 carries a date to re-check at the next Swift release. The rest are in the batch reports.
 
