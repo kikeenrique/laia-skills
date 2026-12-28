@@ -105,7 +105,7 @@ import Darwin
 
     @Test func whileTheAgentWorksStopsItAndKeepsItsEdits() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 0)
+        try addFirstPartyUpstream(setup)
         let agent = setup.fixture.url("agent.sh")
         try (String(contentsOf: agent, encoding: .utf8) + """
 

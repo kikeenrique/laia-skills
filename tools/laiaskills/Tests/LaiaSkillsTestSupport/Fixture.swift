@@ -143,6 +143,25 @@ public struct SkillsRepoFixture {
     }
 }
 
+extension SkillsRepoFixture {
+    /// Adds, uncommitted, what the validator needs: alpha's plugin files, the README and the re-check config.
+    public func publishAlpha() throws {
+        try fixture.write("repo/first-party/alpha/.claude-plugin/plugin.json", """
+        {
+          "name": "alpha",
+          "version": "0.1.0",
+          "description": "Test plugin."
+        }
+
+        """)
+        try fixture.write("repo/.claude-plugin/marketplace.json", #"{"plugins": [{"name": "alpha", "version": "0.1.0"}]}"#)
+        try fixture.write("repo/README.md", "[alpha](first-party/alpha/skills/alpha/SKILL.md)\n")
+        try fixture.write("repo/tools/config/recheck.json",
+                          #"{"agent": "stub", "commands": {"stub": ["true", "{prompt}"]}, "timeoutMinutes": 1}"#)
+        try fixture.write("repo/tools/config/prompts/recheck.md", "Re-check {{plugin}} against {{upstream}} {{to}}.")
+    }
+}
+
 /// Work in a checkout that is on no remote.
 public enum LocalChange: String, CaseIterable, Sendable {
     case uncommitted, branch, stash, detached, tag, worktree

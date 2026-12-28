@@ -13,6 +13,7 @@ struct LaiaSkills: AsyncParsableCommand {
             CheckCommand.self, DoctorCommand.self, VerifyInstructionsCommand.self, VerifySkillsCommand.self,
             SyncCommand.self, InstallCommand.self, RemoveCommand.self, AddCommand.self,
             UpgradeCommand.self, CommitCommand.self, ImportCommand.self, PatchCommand.self,
+            ValidateCommand.self, SnapshotXcodeCommand.self,
         ]
     )
 }

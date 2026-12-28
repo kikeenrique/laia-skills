@@ -140,6 +140,21 @@ mise run laiaskills patch xctrace -m "remove unsafe script"
 Later installs apply the patch again. An upgrade deletes it if the new version already has the fix.
 Never edit `third-party/`.
 
+## Work on this repo
+
+### `validate`
+
+Checks the skills written here, the marketplace and the config files. It changes nothing, and exits with
+status 1 for errors, not warnings. Run it before you commit; CI runs it too.
+
+### `snapshot-xcode`
+
+Saves the skills that come with the selected Xcode in our private copy, `third-party/kikeenrique__xcode-skills`.
+Add `--release` for a final Xcode release, and set `DEVELOPER_DIR` to use another Xcode.
+
+**Changes:** makes a local commit in that copy, and a tag with `--release`. It does not ask. Push the copy
+before you commit its new version here.
+
 ## Check that agents use them
 
 `verify-instructions` tests the rules and `verify-skills` tests the skills. **Both start real agent

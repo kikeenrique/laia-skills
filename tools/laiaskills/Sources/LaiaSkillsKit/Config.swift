@@ -180,10 +180,15 @@ public struct Repository: Sendable {
 
     /// Walks up from `start` until a folder containing `skills.json` is found.
     public static func locate(from start: URL) throws -> Repository {
+        try Repository(root: root(from: start))
+    }
+
+    /// The same folder, without reading any config.
+    public static func root(from start: URL) throws -> URL {
         var current = start.standardizedFileURL
         while true {
             if FileManager.default.fileExists(atPath: current.appendingPathComponent(manifestFile).path) {
-                return try Repository(root: current)
+                return current
             }
             let parent = current.deletingLastPathComponent()
             if parent.path == current.path { throw ConfigError.repoNotFound(start) }

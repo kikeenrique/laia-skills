@@ -33,7 +33,7 @@ public struct XcodeSnapshotGap: Codable, Sendable, Equatable {
 }
 
 /// Mirrors of the skills Xcode ships (a source with a top-level `snapshot.json` naming `xcode.build`,
-/// written by `tools/scripts/snapshot_xcode_skills.sh`), compared with the Xcodes installed here. A new
+/// written by `XcodeSnapshotter`), compared with the Xcodes installed here. A new
 /// Xcode build has no snapshot until someone takes one, so `check` reports it. Nothing is reported on a
 /// machine without Xcode (Linux CI included).
 public enum XcodeSnapshots {
@@ -132,7 +132,7 @@ public enum XcodeSnapshots {
         return XcodeInstall(app: app.path, version: marketing, build: build, licenseType: license)
     }
 
-    private static func selectedXcode() -> URL? {
+    static func selectedXcode() -> URL? {
         guard let result = try? Shell.run(["xcode-select", "-p"]), result.succeeded else { return nil }
         let developer = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard developer.hasSuffix("/Contents/Developer") else { return nil }

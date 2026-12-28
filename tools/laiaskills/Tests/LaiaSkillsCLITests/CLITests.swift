@@ -379,7 +379,7 @@ import Testing
 
     @Test func upgradeRunsTheAgentAndCommitsThePlugin() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 0)
+        try addFirstPartyUpstream(setup)
         #expect(try laiaskills(setup, "sync", "--yes").status == 0)
 
         let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
@@ -394,7 +394,7 @@ import Testing
 
     @Test func upgradeKeepsEditsMadeMeanwhileAndDoesNotCommit() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 0, stray: true)
+        try addFirstPartyUpstream(setup, agentAlso: "echo stray > STRAY.md")
         let head = try setup.fixture.git("rev-parse", "HEAD", in: "repo")
 
         let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
@@ -411,7 +411,7 @@ import Testing
 
     @Test func upgradeDoesNotStartWithUncommittedChanges() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 0)
+        try addFirstPartyUpstream(setup)
         try setup.fixture.write("repo/tmp/scratch.txt", "scratch")
         try setup.fixture.write("repo/NOTES.md", "unsaved")
 
@@ -429,7 +429,7 @@ import Testing
 
     @Test func upgradeThatFailsIsUndoneAndCanStartAgain() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 0)
+        try addFirstPartyUpstream(setup)
         let agent = setup.fixture.url("agent.sh")
         let script = try String(contentsOf: agent, encoding: .utf8)
         try "exit 3\n".write(to: agent, atomically: true, encoding: .utf8)
@@ -446,25 +446,40 @@ import Testing
 
     @Test func upgradeStopsWhenTheValidatorFails() throws {
         let setup = try SkillsRepoFixture()
-        try addFirstPartyUpstream(setup, validatorExit: 1)
+        try addFirstPartyUpstream(setup, agentAlso: "echo '[gone](gone.md)' >> first-party/alpha/skills/alpha/SKILL.md")
         let head = try setup.fixture.git("rev-parse", "HEAD", in: "repo")
 
         let upgrade = try laiaskills(setup, "upgrade", "first-party/alpha/upstream", "--yes", "--commit")
         #expect(upgrade.status != 0)
         #expect(upgrade.stderr.contains("validator"))
-        #expect(try laiaskills(setup, "commit", "--yes").status != 0)
+        #expect(try laiaskills(setup, "commit", "--yes").stderr.contains("broken local Markdown link: gone.md"))
         #expect(try setup.fixture.git("rev-parse", "HEAD", in: "repo") == head)
 
-        // Corrected by hand. The stand-in validator always fails, so replace it.
-        try setup.fixture.write("repo/tools/scripts/validate_skills.rb", "exit 0\n")
+        // Corrected by hand.
         try setup.fixture.write("repo/first-party/alpha/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha.\n---\ncorrected\n")
         #expect(try laiaskills(setup, "commit", "--yes").status == 0)
         #expect(try setup.fixture.git("log", "-1", "--format=%b", in: "repo").contains("then corrected by hand"))
         #expect(try setup.fixture.git("show", "HEAD:first-party/alpha/skills/alpha/SKILL.md", in: "repo").contains("corrected"))
-        #expect(try setup.fixture.git("status", "--porcelain", in: "repo") == "M tools/scripts/validate_skills.rb")
+        #expect(try setup.fixture.git("status", "--porcelain", in: "repo").isEmpty)
     }
 
     // MARK: Read-only commands
+
+    @Test func validateReportsEveryErrorEvenWithABrokenManifest() throws {
+        let setup = try SkillsRepoFixture()
+        try setup.publishAlpha()
+        let valid = try laiaskills(setup, "validate")
+        #expect(valid.status == 0 && valid.stdout.contains("Validated 1 skills and 3 Markdown files."), "\(valid.stdout)\(valid.stderr)")
+
+        try setup.fixture.write("repo/skills.json", "{")
+        try setup.fixture.write("repo/README.md", "")
+        let broken = try laiaskills(setup, "validate")
+        #expect(broken.status != 0)
+        #expect(broken.stderr.contains("skills.json: invalid JSON") && broken.stderr.contains("README.md: missing skill link"))
+        let json = try laiaskills(setup, "validate", "--json")
+        #expect(json.status == 1)
+        #expect(try (json.jsonObject()["errors"] as? [String])?.count == 2)
+    }
 
     @Test func importPlansFromTheLockFile() throws {
         let setup = try SkillsRepoFixture()
@@ -578,24 +593,20 @@ let binary: URL = {
     return binary
 }()
 
-/// Gives `alpha` an `upstream/` pin (origin-beta at v1.0.0), plugin manifests, a stub agent, and a stub
-/// validator exiting with `validatorExit`. The agent records its prompt in `prompt.txt` (outside the
-/// repo) and edits the skill; with `stray` it also writes a file outside the skill.
-func addFirstPartyUpstream(_ setup: SkillsRepoFixture, validatorExit: Int, stray: Bool = false) throws {
+/// Gives `alpha` an `upstream/` pin (origin-beta at v1.0.0), plugin manifests and a stub agent. The agent
+/// records its prompt in `prompt.txt` (outside the repo), edits the skill and runs the line `agentAlso`.
+func addFirstPartyUpstream(_ setup: SkillsRepoFixture, agentAlso: String = "") throws {
     let fixture = setup.fixture
-    try fixture.write("repo/first-party/alpha/.claude-plugin/plugin.json", "{\n  \"name\": \"alpha\",\n  \"version\": \"0.1.0\"\n}\n")
-    try fixture.write("repo/.claude-plugin/marketplace.json", #"{"plugins": [{"name": "alpha", "version": "0.1.0"}]}"#)
+    try setup.publishAlpha()
     let agent = try fixture.write("agent.sh", """
     #!/bin/sh
     printf '%s' "$1" > "\(fixture.url("prompt.txt").path)"
     echo "updated by agent" >> first-party/alpha/skills/alpha/SKILL.md
-    \(stray ? "echo stray > STRAY.md" : "")
+    \(agentAlso)
     """)
     try fixture.write("repo/tools/config/recheck.json", """
     {"agent": "stub", "commands": {"stub": ["sh", "\(agent.path)", "{prompt}"]}, "timeoutMinutes": 1}
     """)
-    try fixture.write("repo/tools/config/prompts/recheck.md", "Re-check {{plugin}} against {{upstream}} {{to}}.")
-    try fixture.write("repo/tools/scripts/validate_skills.rb", "exit \(validatorExit)\n")
     try fixture.git("submodule", "add", "--quiet", fixture.url("origin-beta").path, "first-party/alpha/upstream", in: "repo")
     try fixture.git("checkout", "--quiet", "v1.0.0", in: "repo/first-party/alpha/upstream")
     try fixture.git("add", ".", in: "repo")

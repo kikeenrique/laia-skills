@@ -1,6 +1,6 @@
 [tasks.validate]
 description = "Validate first-party skills, the marketplace, and the laiaskills configs"
-run = "ruby tools/scripts/validate_skills.rb"
+run = "swift run --quiet --package-path tools/laiaskills laiaskills validate"
 
 [tasks.laiaskills]
 description = "Run the laiaskills CLI, e.g. `mise run laiaskills check`"
@@ -8,7 +8,7 @@ run = "swift run --quiet --package-path tools/laiaskills laiaskills"
 
 [tasks."xcode-skills:snapshot"]
 description = "Snapshot the selected Xcode's agent skills into third-party/kikeenrique__xcode-skills (`-- --release` tags a final release; never pushes)"
-run = "bash tools/scripts/snapshot_xcode_skills.sh"
+run = "swift run --quiet --package-path tools/laiaskills laiaskills snapshot-xcode"
 
 [tasks."laiaskills:build"]
 description = "Build laiaskills"
@@ -31,6 +31,6 @@ esac
 # The CLI tests run .build/debug/laiaskills by default, which is the host's macOS build when there is one.
 "$runtime" run --rm $resources --volume "$MISE_PROJECT_ROOT:/repo" --workdir /repo \
   --env LAIASKILLS_BINARY=/repo/tools/laiaskills/.build/linux/debug/laiaskills swift:6.4.0-resolute \
-  bash -c "apt-get update -qq && apt-get install -y -qq ruby curl >/dev/null \
+  bash -c "apt-get update -qq && apt-get install -y -qq curl >/dev/null \
     && git config --global --add safe.directory '*' && swift test --package-path tools/laiaskills --build-path tools/laiaskills/.build/linux"
 '''

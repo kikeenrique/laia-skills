@@ -44,12 +44,12 @@ public enum RecheckError: Error, CustomStringConvertible {
 /// Runs an AI agent to re-check a first-party skill after its upstream pin moved, then guards the result.
 public enum Rechecker {
     public typealias AgentRunner = @Sendable (_ command: [String], _ directory: URL, _ timeoutMinutes: Int) throws -> Int32
-    /// Returns nil when the repo validates, else the validator's output.
+    /// Returns nil when the repo validates, else the errors found.
     public typealias Validator = @Sendable (_ repo: URL) throws -> String?
 
     public static let skillValidator: Validator = { repo in
-        let result = try Shell.run(["ruby", "tools/scripts/validate_skills.rb"], in: repo)
-        return result.succeeded ? nil : result.stdout + result.stderr
+        let report = SkillValidator.run(repo: repo)
+        return report.isValid ? nil : report.errors.map { "- \($0)" }.joined(separator: "\n")
     }
 
     public static func run(

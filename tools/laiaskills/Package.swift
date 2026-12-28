@@ -10,9 +10,11 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
         .package(url: "https://github.com/tuist/Noora", .upToNextMinor(from: "0.57.3")),
+        // `validate` reads YAML: skill frontmatter and the Codex sidecars.
+        .package(url: "https://github.com/jpsim/Yams", from: "6.4.1"),
     ],
     targets: [
-        .target(name: "LaiaSkillsKit"),
+        .target(name: "LaiaSkillsKit", dependencies: [.product(name: "Yams", package: "Yams")]),
         .executableTarget(
             name: "laiaskills",
             dependencies: [
