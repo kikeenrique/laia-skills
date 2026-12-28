@@ -1,0 +1,20 @@
+Reason: Call the scripts by the skill's own folder
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 32ff2f3..33fbcfb 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -45,10 +45,10 @@ When benchmarking inside a git worktree, SPM packages with `exclude:` paths that
+ 
+ ## Preferred Command Path
+ 
+-Use the shared helper when possible:
++Use the shared helper when possible. `$SKILL_DIR` is the folder that holds this `SKILL.md`: replace it with the absolute path, and run the command from the project.
+ 
+ ```bash
+-python3 scripts/benchmark_builds.py \
++python3 "$SKILL_DIR/scripts/benchmark_builds.py" \
+   --workspace App.xcworkspace \
+   --scheme MyApp \
+   --configuration Debug \
