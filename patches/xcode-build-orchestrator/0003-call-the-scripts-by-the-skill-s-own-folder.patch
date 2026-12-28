@@ -1,0 +1,39 @@
+Reason: Call the scripts by the skill's own folder
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 5c0c705..90eaf17 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -111,10 +111,12 @@ Lead with the wall-clock result in plain language, e.g.: "Your clean build now t
+ 
+ ## Preferred Command Paths
+ 
++`$SKILL_DIR` is the folder that holds this `SKILL.md`: replace it with the absolute path, and run the command from the project.
++
+ ### Benchmark
+ 
+ ```bash
+-python3 scripts/benchmark_builds.py \
++python3 "$SKILL_DIR/scripts/benchmark_builds.py" \
+   --project App.xcodeproj \
+   --scheme MyApp \
+   --configuration Debug \
+@@ -129,7 +131,7 @@ To measure real incremental builds (file-touched rebuild) instead of zero-change
+ ### Compilation Diagnostics
+ 
+ ```bash
+-python3 scripts/diagnose_compilation.py \
++python3 "$SKILL_DIR/scripts/diagnose_compilation.py" \
+   --project App.xcodeproj \
+   --scheme MyApp \
+   --configuration Debug \
+@@ -141,7 +143,7 @@ python3 scripts/diagnose_compilation.py \
+ ### Optimization Report
+ 
+ ```bash
+-python3 scripts/generate_optimization_report.py \
++python3 "$SKILL_DIR/scripts/generate_optimization_report.py" \
+   --benchmark .build-benchmark/<artifact>.json \
+   --project-path App.xcodeproj \
+   --diagnostics .build-benchmark/<diagnostics>.json \
