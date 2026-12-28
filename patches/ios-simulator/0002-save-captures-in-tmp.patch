@@ -1,0 +1,28 @@
+Reason: Save captures in tmp
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 5e22c86..881e5ff 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -263,15 +263,17 @@ Use status bar overrides to produce consistent App Store screenshots. Always cle
+ 
+ ## Screenshot and Video Recording
+ 
++Save captures in the project's `tmp/` folder (`mkdir -p tmp`), not next to its source files.
++
+ ```bash
+ # Capture a screenshot
+-xcrun simctl io booted screenshot screenshot.png
++xcrun simctl io booted screenshot tmp/screenshot.png
+ 
+ # Record video (press Ctrl+C to stop)
+-xcrun simctl io booted recordVideo recording.mov
++xcrun simctl io booted recordVideo tmp/recording.mov
+ 
+ # Screenshot with specific display mask
+-xcrun simctl io booted screenshot --mask black screenshot.png
++xcrun simctl io booted screenshot --mask black tmp/screenshot.png
+ ```
+ 
+ `--mask` options: `ignored` (default, no mask), `alpha` (transparent corners), `black` (black corners). Use `alpha` or `black` when capturing screenshots that show the device shape. The `alpha` mask is only supported for screenshots — video recording falls back to `black`.
