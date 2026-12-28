@@ -114,6 +114,7 @@ Taken off the list by the owner on 2026-12-23.
 | 2026-12-28 | **UI tests in Swift Testing confirmed** on Xcode 27.3 with a small app in the iOS 27.3 simulator: the test drove the app through XCUIAutomation. `swift-testing-pro` now also passes source locations with public API, as Apple's `modernize-tests` does (patch 0003). |
 | 2026-12-28 | **A failed `upgrade` no longer leaves a pin nobody knows about.** If the agent or anything else fails, the source goes back to its old version and edits to the skill are kept. If only the validator fails, the upgrade is recorded: correct the skill, and `commit` checks it again. |
 | 2026-12-28 | **Two old audit flags fixed.** Five Xcode build skills call their scripts by the skill's own folder, so they work from the project. `watchos` no longer says that ClockKit was removed in watchOS 11: the watchOS 27.3 SDK has it, marked for future deprecation. |
+| 2026-12-28 | **Codex really skips some documentation skills.** `verify-skills` now recognises a skill however Codex reads it; before, it missed reads with `rg` and others. `--case` runs one case and `--keep-output` saves the raw output. One session each with Codex 0.180.0: the runbook and CLI audit requests opened no skill, confirmed in the raw output, and both answers were still correct. The guide request opened `documentation-writer` and also `documentation`. Codex gets only skill names by default, and its rules say not to use a skill on "superficial relevance"; whether that is the cause is not known. |
 
 ## Skill discovery check (2026-12-20)
 
@@ -141,8 +142,8 @@ documentation cases against the same synthetic Finch project in separate working
 `--trials` repeats the selected cases. The report counts target selection, false positives,
 overlap with other configured skills and excluded results. A positive with overlap is a
 selection hit and a strict mismatch. The ordinary JSON array remains available. Add
-`--summary` to include rates. Simple combined reads of a project file and one installed
-skill qualify when the output matches the skill's frontmatter and beginning of its body.
+`--summary` to include rates. A read counts when its output has the skill's name
+and the beginning of its body.
 
 The live Codex run of `verify-skills documentation --trials 2 --json --summary` observed
 no target load on either runbook request. Both incident-message controls were inconclusive,

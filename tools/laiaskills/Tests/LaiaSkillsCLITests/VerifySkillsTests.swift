@@ -113,6 +113,17 @@ import Testing
         #expect(!setup.fixture.exists("repo/tools/config/skill-fixtures/example/marker"))
     }
 
+    @Test func oneCaseRunsAloneAndItsRawOutputIsKept() throws {
+        try sync()
+        let folder = setup.fixture.url("kept").path
+        let result = try runCLI("verify-skills", "--case", "runbook", "--keep-output", folder, "--json")
+        try #require(result.status == 0, "\(result.stdout) \(result.stderr)")
+        #expect(try result.jsonArray().compactMap { $0["id"] as? String } == ["runbook"])
+        #expect(try setup.fixture.read("home/calls") == "codex\n")
+        #expect(try setup.fixture.read("kept/codex-runbook-1.jsonl").contains("alpha/SKILL.md"))
+        #expect(try runCLI("verify-skills", "--case", "unknown", "--dry-run").status != 0)
+    }
+
     @Test func filteredSkillsStillCountAsOverlaps() throws {
         try #require(try runCLI("sync", "alpha", "beta").status == 0)
         try configureProject("example")

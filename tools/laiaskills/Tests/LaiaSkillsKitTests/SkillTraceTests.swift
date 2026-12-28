@@ -41,11 +41,36 @@ import LaiaSkillsTestSupport
         }
     }
 
+    @Test func codexReadsCountHoweverTheFileWasRead() throws {
+        let path = "~/.agents/skills/alpha/SKILL.md"
+        let skill = try fixture.read("home/.agents/skills/alpha/SKILL.md")
+        let beta = try fixture.read("home/.agents/skills/beta/SKILL.md")
+        func numbered(_ prefix: String) -> String {
+            skill.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+                .map { "\(prefix)\($0.offset + 1):\($0.element)" }.joined(separator: "\n")
+        }
+        for (line, text) in [
+            ("/bin/zsh -lc \"rtk proxy rg -n '.+' \(path)\"", numbered("")),
+            ("rtk proxy rg -n '.+' \(path) Setup.md", numbered("\(path):") + "\nSetup.md:1:Setup"),
+            ("rtk read \(path)", skill), ("nl -ba $HOME/.agents/skills/alpha/SKILL.md", numbered("   ")),
+            ("rtk cat \(path) | rtk head -n 40", skill), ("rtk ls && rtk cat \(path)", "Setup.md\n" + skill),
+            ("rtk cat \(path) Setup.md", skill + "Setup"), ("rtk cat \(path); rtk cat Setup.md help.txt", skill + "Setup\nHelp"),
+            ("cd ~/.agents/skills/alpha && cat SKILL.md", skill),
+        ] {
+            #expect(try observe("codex", [command(line, text: text), answer, turn]) == ["alpha"], "\(line)")
+        }
+        #expect(try observe("codex", [command("cat \(path) missing.md", code: 1, text: skill), answer, turn]) == ["alpha"])
+        for line in ["cat \(path) ~/.agents/skills/beta/SKILL.md", "cat ~/.agents/skills/{alpha,beta}/SKILL.md"] {
+            #expect(try observe("codex", [command(line, text: skill + beta), answer, turn]) == ["alpha", "beta"])
+        }
+    }
+
     @Test func codexDoesNotCreditMentionsFailedCommandsOrOtherFiles() throws {
         let path = "~/.agents/skills/alpha/SKILL.md"
         let events = try [
-            command("rtk echo \(path)"), command("rtk ls \(path)"), command("rtk grep name \(path)"),
-            command("rtk cat \(path)", code: 1), command("rtk cat \(path)", skill: "beta"),
+            command("rtk echo \(path)", text: path), command("rtk ls \(path)", text: path),
+            command("rtk grep name \(path)", text: "name: alpha"),
+            command("rtk cat \(path)", code: 1, text: "No such file"),
             command("cat ~/elsewhere/alpha/SKILL.md"),
             command("cat \(path)").replacingOccurrences(of: "item.completed", with: "item.started"),
             answer, turn,
@@ -53,30 +78,21 @@ import LaiaSkillsTestSupport
         #expect(try observe("codex", events).isEmpty)
     }
 
-    @Test func combinedDirectReadsRequireInstalledFrontmatterAndBody() throws {
-        let skill = try fixture.read("home/.agents/skills/alpha/SKILL.md")
-        let read = "rtk cat ~/.agents/skills/alpha/SKILL.md"
-        let first = "/bin/zsh -lc '\(read); rtk cat Setup.md help.txt'"
-        let last = "rtk cat Operations.md && \(read)"
-        for event in try [command(first, text: skill + "Setup\nHelp"), command(last, text: "Operations\n" + skill)] {
-            #expect(try observe("codex", [event, answer, turn]) == ["alpha"])
-        }
-        for output in [skill.replacingOccurrences(of: "# alpha", with: "# beta"),
-                       skill.replacingOccurrences(of: "name: alpha", with: "name: beta"), "Setup\nHelp"] {
-            let event = try command(first, text: output)
-            #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [event, answer, turn]) }
-        }
-    }
-
-    @Test func mixedOutputCannotVerifyANegativeCase() throws {
+    @Test func aReadWithoutTheStartOfTheSkillCannotVerifyANegativeCase() throws {
         let path = "~/.agents/skills/alpha/SKILL.md"
-        for line in ["rtk ls && rtk cat \(path)", "rtk cat \(path) | rtk head -n 40",
-                     "rtk cat \(path) ~/.agents/skills/beta/SKILL.md", "rtk cat \(path); echo Setup.md",
-                     "rtk cat \(path); rtk cat ~/.agents/skills/beta/SKILL.md",
-                     "rtk cat \(path); rtk cat $(echo Setup.md)"] {
-            let mixed = try command(line)
-            #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [mixed, answer, turn]) }
+        let skill = try fixture.read("home/.agents/skills/alpha/SKILL.md")
+        let whole = try command("rtk cat \(path)")
+        for (line, text) in [
+            ("rtk cat \(path); rtk cat Setup.md", "Setup"), ("rtk cat \(path)", skill.replacingOccurrences(of: "# alpha", with: "# beta")),
+            ("rtk cat \(path)", skill.replacingOccurrences(of: "name: alpha", with: "name: beta")),
+            ("rtk sed -n '200,400p' \(path)", "the rest"),
+        ] {
+            let partial = try command(line, text: text)
+            #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [partial, answer, turn]) }
+            #expect(try observe("codex", [whole, partial, answer, turn]) == ["alpha"])
         }
+        let onlyAlpha = try command("cat \(path) ~/.agents/skills/beta/SKILL.md")
+        #expect(throws: SkillTrace.Failure.invalid) { try observe("codex", [onlyAlpha, answer, turn]) }
     }
 
     @Test func claudeMatchesResultsByToolID() throws {

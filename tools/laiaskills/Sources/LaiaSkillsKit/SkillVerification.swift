@@ -67,7 +67,7 @@ public enum SkillVerification {
     }
 
     public static func run(repo: Repository, environment: Environment, agent: String,
-                           probes: [SkillProbe], trials: Int = 1) throws -> [SkillProbeResult] {
+                           probes: [SkillProbe], trials: Int = 1, keepingOutputIn folder: URL? = nil) throws -> [SkillProbeResult] {
         guard agent == "codex" || agent == "claude" else { throw ProbeError("Unsupported agent.") }
         guard (1...20).contains(trials) else { throw ProbeError("Expected 1 to 20 trials.") }
         let (configured, fixtures) = try load(repo: repo)
@@ -92,6 +92,7 @@ public enum SkillVerification {
             if installer.status(of: skill) == .upToDate { ready.insert(name) }
         }
 
+        if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         var stopped = false
         let rounds = (1...trials).flatMap { trial in probes.map { (trial, $0) } }
         let results = rounds.map { trial, probe -> SkillProbeResult in
@@ -115,6 +116,10 @@ public enum SkillVerification {
             } catch {
                 stopped = true
                 return result("unavailable", "Could not initialise the probe or run the CLI.")
+            }
+            if let folder {
+                let output = folder.appendingPathComponent("\(agent)-\(probe.id)-\(trial).jsonl")
+                try? response.stdoutData.write(to: output)
             }
             do {
                 guard response.succeeded else {

@@ -7,6 +7,7 @@ enum SkillTrace {
 
     static func observed(agent: String, output: String, roots: [URL]) throws -> [String] {
         var observed = Set<String>()
+        var unclear = Set<String>()
         var pending: [String: String] = [:]
         var answered = false
         var finished = false
@@ -30,17 +31,13 @@ enum SkillTrace {
                     guard let command = item["command"] as? String, let code = item["exit_code"] as? Int else {
                         throw Failure.invalid
                     }
-                    guard code == 0, item["status"] == nil || item["status"] as? String == "completed" else { continue }
-                    guard let text = item["aggregated_output"] as? String else { throw Failure.invalid }
-                    let line = unwrapShell(command)
-                    if let path = readPath(line), let file = installed(path, roots: roots),
-                       try matches(text, file: file) {
-                        observed.insert(file.deletingLastPathComponent().lastPathComponent)
-                    } else if let file = try combinedRead(line, output: text, roots: roots) {
-                        observed.insert(file.deletingLastPathComponent().lastPathComponent)
-                    } else if ambiguousRead(command, output: text) {
+                    guard let text = item["aggregated_output"] as? String else {
+                        guard code == 0 else { continue }
                         throw Failure.invalid
                     }
+                    let read = reads(command, output: text, succeeded: code == 0, roots: roots)
+                    observed.formUnion(read.opened)
+                    unclear.formUnion(read.unclear)
                 }
             case ("codex", "turn.completed"):
                 guard answered else { throw Failure.invalid }
@@ -85,68 +82,41 @@ enum SkillTrace {
                 throw Failure.invalid
             }
         }
-        guard finished else { throw Failure.invalid }
+        guard finished, unclear.isSubset(of: observed) else { throw Failure.invalid }
         return observed.sorted()
     }
 
-    /// A pipeline, command list or multi-file read can mix several outputs. Frontmatter in
-    /// the combined output prevents a negative verdict even when its source is unclear.
-    private static func ambiguousRead(_ command: String, output: String) -> Bool {
-        guard command.contains("SKILL.md"),
-              command.contains(where: { ";&|$`\n".contains($0) }) || command.ranges(of: "SKILL.md").count > 1
-        else { return false }
+    /// Which skills a shell command opened. It counts when the output has the start of the skill, however the
+    /// command read it (`cat`, `sed`, `rg`, …) and whatever else it printed. A read whose output doesn't show
+    /// that start is unclear: the caller must not take it for a skill that stayed closed.
+    private static func reads(_ command: String, output: String, succeeded: Bool,
+                              roots: [URL]) -> (opened: Set<String>, unclear: Set<String>) {
+        guard command.contains("SKILL.md") else { return ([], []) }
         let lines = output.split(whereSeparator: \.isNewline)
-        return lines.contains("---") && lines.contains { $0.hasPrefix("name:") }
-    }
+        /// `rg -n` and `nl` put a file name or a line number before each line.
+        func printed(_ line: Substring) -> Bool { lines.contains { $0.hasSuffix(line) } }
+        let readsWhole = command.contains(#/\b(?:cat|head|tail|sed|awk|nl|bat|less|rtk\s+read)\b/#)
 
-    /// Accept only one installed skill and simple project files in a list of direct cat
-    /// commands. A name in combined output is insufficient without matching body text.
-    private static func combinedRead(_ line: String, output: String, roots: [URL]) throws -> URL? {
-        guard line.contains("SKILL.md"), line.contains(";") || line.contains("&&"),
-              !line.contains(where: \.isNewline) else { return nil }
-        var skill: URL?
-        for component in line.split(separator: #/\s*(?:;|&&)\s*/#, omittingEmptySubsequences: false) {
-            guard let read = component.wholeMatch(of: #/(?:rtk\s+(?:proxy\s+)?)?cat\s+(?:--\s+)?([a-zA-Z0-9_~./ \t-]+)/#) else {
-                return nil
-            }
-            for path in read.1.split(whereSeparator: \.isWhitespace) {
-                if let file = installed(String(path), roots: roots) {
-                    guard skill == nil else { return nil }
-                    skill = file
-                } else if path.contains("SKILL.md") || path.wholeMatch(of: #/(?:\./)?(?:[\w][\w.-]*/)*[\w][\w.-]*\.(?:md|txt|swift)/#) == nil {
-                    return nil
+        var opened = Set<String>(), unclear = Set<String>()
+        for root in roots {
+            let home = root.deletingLastPathComponent().deletingLastPathComponent().path
+            let folders = [root.path] + ["~", "$HOME", "${HOME}"].map { $0 + root.path.dropFirst(home.count) }
+            guard folders.contains(where: { command.contains($0) }) else { continue }
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
+                guard let source = try? String(contentsOf: root.appendingPathComponent("\(name)/SKILL.md"), encoding: .utf8) else { continue }
+                let skill = source.split(whereSeparator: \.isNewline)
+                guard skill.first == "---", let end = skill.dropFirst().firstIndex(of: "---") else { continue }
+                let body = skill[(end + 1)...]
+                let start = skill[..<end].filter { $0.hasPrefix("name:") } + body.prefix(2)
+                if start.allSatisfy(printed) {
+                    opened.insert(name)
+                } else if succeeded, folders.contains(where: { command.contains("\($0)/\(name)/SKILL.md") }),
+                          readsWhole || body.contains(where: { $0.count >= 80 && printed($0) }) {
+                    unclear.insert(name)
                 }
             }
         }
-        guard let skill else { return nil }
-        let source = try String(contentsOf: skill, encoding: .utf8)
-        let lines = source.split(whereSeparator: \.isNewline)
-        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---"),
-              lines[..<end].contains(where: { $0.hasPrefix("name:") }), end + 1 < lines.count,
-              output.split(whereSeparator: \.isNewline).contains(lines.prefix(end + 2)) else {
-            throw Failure.invalid
-        }
-        return skill
-    }
-
-    private static func unwrapShell(_ command: String) -> String {
-        let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let shell = line.wholeMatch(of: #/(?:/\S+/)?(?:ba|z)?sh\s+-[il]*c\s+(.+)/#) {
-            return unquote(String(shell.1))
-        }
-        return line
-    }
-
-    private static func readPath(_ line: String) -> String? {
-        guard let read = line.wholeMatch(of: #/(?:\S*/)?(?:rtk\s+(?:proxy\s+)?)?(?:\S*/)?(?:cat|head(?:\s+-(?:n\s*)?\d+)?|sed\s+-n\s+['"]?\d+(?:,\d+)?p['"]?)\s+(?:--\s+)?(.+)/#) else {
-            return nil
-        }
-        return unquote(String(read.1))
-    }
-
-    private static func unquote(_ value: String) -> String {
-        guard value.count >= 2, value.first == value.last, value.first == "'" || value.first == "\"" else { return value }
-        return String(value.dropFirst().dropLast())
+        return (opened, unclear)
     }
 
     private static func installed(_ path: String, roots: [URL]) -> URL? {
@@ -160,15 +130,5 @@ enum SkillTrace {
             return URL(fileURLWithPath: expanded)
         }
         return nil
-    }
-
-    private static func matches(_ text: String, file: URL) throws -> Bool {
-        guard let source = try? String(contentsOf: file, encoding: .utf8) else { throw Failure.invalid }
-        let lines = Set(text.split(whereSeparator: \.isNewline))
-        let installed = source.split(whereSeparator: \.isNewline)
-        if installed.first == "---", lines.contains("---"),
-           let name = installed.dropFirst().prefix(while: { $0 != "---" }).first(where: { $0.hasPrefix("name:") }),
-           lines.contains(name) { return true }
-        return installed.contains { $0.count >= 80 && lines.contains($0) }
     }
 }

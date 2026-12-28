@@ -21,6 +21,9 @@ struct VerifySkillsCommand: ParsableCommand {
     @Argument(help: "Skills to check. Defaults to all skills with configured cases.")
     var skills: [String] = []
 
+    @Option(name: .customLong("case"), help: "Run only this case. Repeat the option for several.")
+    var caseIDs: [String] = []
+
     @Option(help: "Agent to run.")
     var agent: Agent = .codex
 
@@ -32,6 +35,9 @@ struct VerifySkillsCommand: ParsableCommand {
 
     @Flag(help: "Show prompts and expected behavior without calling the provider.")
     var dryRun = false
+
+    @Option(help: "Save the agent's raw output of each session in this folder, to check a result by hand.")
+    var keepOutput: String?
 
     func validate() throws {
         guard (1...20).contains(trials) else {
@@ -49,7 +55,11 @@ struct VerifySkillsCommand: ParsableCommand {
         for skill in skills where !configured.contains(skill) {
             throw CommandError("No verification cases configured for `\(skill)`.")
         }
-        let selected = probes.filter { skills.isEmpty || skills.contains($0.skill) }
+        let named = probes.filter { skills.isEmpty || skills.contains($0.skill) }
+        for id in caseIDs where !named.contains(where: { $0.id == id }) {
+            throw CommandError("No verification case called `\(id)` in this selection.")
+        }
+        let selected = named.filter { caseIDs.isEmpty || caseIDs.contains($0.id) }
         guard !selected.isEmpty else { throw CommandError("No skill verification cases configured.") }
         if dryRun {
             if options.json {
@@ -67,7 +77,8 @@ struct VerifySkillsCommand: ParsableCommand {
         }
 
         let results = try SkillVerification.run(
-            repo: repo, environment: .current, agent: agent.rawValue, probes: selected, trials: trials
+            repo: repo, environment: .current, agent: agent.rawValue, probes: selected, trials: trials,
+            keepingOutputIn: keepOutput.map { URL(fileURLWithPath: $0) }
         )
         if options.json && !summary {
             try printJSON(results)

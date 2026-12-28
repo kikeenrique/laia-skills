@@ -31,7 +31,8 @@ mise run laiaskills verify-skills swift-docc --dry-run
 ```
 
 Remove `--dry-run` to run them. Without a skill name, every case runs. Add `--agent claude` to use
-Claude Code instead of Codex, or `--trials 3` to repeat each case, since agents vary.
+Claude Code instead of Codex, or `--trials 3` to repeat each case, since agents vary. `--case <id>`
+runs a single case.
 
 ## Read the result
 
@@ -49,7 +50,8 @@ If every agent says `unavailable` when you check the rules, look at the naming r
 A skill that should load must be the only tested skill that does. `Extras` lists the others. An
 extra is not always bad: some requests need two skills.
 
-The check can only see loads that the agent reports, so a missing one is a clue, not proof.
+The check can only see loads that the agent reports, so a missing one is a clue, not proof. To see
+what the agent really did, add `--keep-output tmp/verify`: it saves each session's raw output there.
 
 ## Add your own test case
 
