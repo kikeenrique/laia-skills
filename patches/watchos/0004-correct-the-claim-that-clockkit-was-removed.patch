@@ -1,0 +1,33 @@
+Reason: Correct the claim that ClockKit was removed
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 78a982d..1a0fd89 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -261,7 +261,7 @@ func session(_ session: WCSession, didReceiveApplicationContext context: [String
+ 
+ ## Complications
+ 
+-ClockKit is deprecated (watchOS 9) and removed (watchOS 11); build complications with WidgetKit below. For migrating an existing ClockKit data source, see [complications.md](complications.md).
++WidgetKit replaces ClockKit since watchOS 9. ClockKit is still in the watchOS 27.3 SDK, marked for future deprecation; build complications with WidgetKit below. For migrating an existing ClockKit data source, see [complications.md](complications.md).
+ 
+ ### WidgetKit Complications (watchOS 9+)
+ 
+diff --git a/complications.md b/complications.md
+index 319bd96..e263a92 100644
+--- a/complications.md
++++ b/complications.md
+@@ -10,10 +10,9 @@ Detailed guide for building watch face complications, covering the ClockKit to W
+ | Language | Swift/ObjC templates | SwiftUI views |
+ | Families | `CLKComplicationFamily` | `WidgetFamily` (accessory*) |
+ | Data source | `CLKComplicationDataSource` | `TimelineProvider` |
+-| Deprecated | watchOS 9 | Current |
+-| Removal | watchOS 11 | N/A |
++| Status | Replaced since watchOS 9; still in the watchOS 27.3 SDK, marked for future deprecation | Current |
+ 
+-**Rule:** All new complications must use WidgetKit. ClockKit is deprecated (since watchOS 9) — build all new complications with WidgetKit.
++**Rule:** All new complications must use WidgetKit. Apple says to use WidgetKit instead of ClockKit on watchOS 9 or later.
+ 
+ ## Migration: ClockKit to WidgetKit
+ 
