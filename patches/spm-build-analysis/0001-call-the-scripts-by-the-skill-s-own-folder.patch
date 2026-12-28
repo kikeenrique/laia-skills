@@ -1,0 +1,19 @@
+Reason: Call the scripts by the skill's own folder
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 34ce475..7371751 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -32,9 +32,9 @@ Before including any local package in a recommendation, verify that it is actual
+ 
+ When recommending version pins for branch-tracked dependencies:
+ 
+-- Use the helper script to scan all branch-pinned dependencies at once:
++- Use the helper script to scan all branch-pinned dependencies at once. `$SKILL_DIR` is the folder that holds this `SKILL.md`: replace it with the absolute path, and run the command from the project.
+   ```bash
+-  python3 scripts/check_spm_pins.py --project App.xcodeproj
++  python3 "$SKILL_DIR/scripts/check_spm_pins.py" --project App.xcodeproj
+   ```
+   This checks `git ls-remote --tags` for each branch-pinned package and reports which have tags available for pinning.
+ - If no tags exist, recommend pinning to a specific commit revision hash for determinism instead.
