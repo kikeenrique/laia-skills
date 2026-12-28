@@ -1,0 +1,19 @@
+Reason: Call the scripts by the skill's own folder
+Date: 2026-12-28
+
+diff --git a/SKILL.md b/SKILL.md
+index 0ecf5d0..7eb08c0 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -35,9 +35,9 @@ Use this skill when compile time, not just general project configuration, looks
+ 
+ 1. Identify whether the main issue is broad compilation volume or a few extreme hotspots.
+ 2. Parse timing-summary categories and rank the biggest compile contributors.
+-3. Run the diagnostics script to surface type-checking hotspots:
++3. Run the diagnostics script to surface type-checking hotspots. `$SKILL_DIR` is the folder that holds this `SKILL.md`: replace it with the absolute path, and run the command from the project.
+    ```bash
+-   python3 scripts/diagnose_compilation.py \
++   python3 "$SKILL_DIR/scripts/diagnose_compilation.py" \
+      --project App.xcodeproj \
+      --scheme MyApp \
+      --configuration Debug \
